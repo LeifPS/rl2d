@@ -7,7 +7,7 @@ export const DEFAULT_TUNING = {
   // Fahren
   maxDriveSpeed: 35,
   maxCarSpeed: 57.5,
-  throttleAccel: 42,
+  throttleAccel: 80,
   brakeDecel: 90,
   coastDecel: 7,
   turnaroundSpeed: 5,
@@ -17,7 +17,7 @@ export const DEFAULT_TUNING = {
   stickThrottle: 1.5,
 
   // Boost
-  boostAccel: 26,
+  boostAccel: 34,
   boostUsePerSec: 33.3,
   boostRechargePerSec: 40,
 
@@ -68,7 +68,7 @@ export const TUNING_META: TuningMeta[] = [
   { group: "Allgemein", key: "gravity", label: "Schwerkraft", min: 4, max: 40, step: 0.5 },
   { group: "Fahren", key: "maxDriveSpeed", label: "Höchstgeschw. ohne Boost", min: 15, max: 60, step: 0.5 },
   { group: "Fahren", key: "maxCarSpeed", label: "Höchstgeschw. mit Boost", min: 30, max: 90, step: 0.5 },
-  { group: "Fahren", key: "throttleAccel", label: "Beschleunigung", min: 10, max: 120, step: 1 },
+  { group: "Fahren", key: "throttleAccel", label: "Beschleunigung", min: 10, max: 200, step: 1 },
   { group: "Fahren", key: "brakeDecel", label: "Bremsen", min: 20, max: 200, step: 1 },
   { group: "Fahren", key: "coastDecel", label: "Ausrollen", min: 0, max: 40, step: 0.5 },
   { group: "Fahren", key: "turnaroundSpeed", label: "Wenden unter Geschw.", min: 0, max: 20, step: 0.5 },
