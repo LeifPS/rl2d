@@ -896,7 +896,7 @@ export class Renderer {
       ctx.fillStyle = "rgba(255,255,255,0.6)";
       ctx.font = "600 13px system-ui, sans-serif";
       ctx.fillText(
-        "WASD fahren / drehen  ·  Leertaste springen (2× = Flip)  ·  Shift Boost  ·  1–8 Schnellchat  ·  Q Pins  ·  Z Zoom  ·  Esc Menü  ·  H Hilfe aus",
+        "WASD fahren / neigen  ·  Leertaste / rechte Maus springen (2× = Flip)  ·  Shift / linke Maus Boost  ·  Q / E rollen  ·  1–8 Schnellchat  ·  T Pins  ·  Z Zoom  ·  Esc Menü  ·  H Hilfe aus",
         cx,
         this.h - 12,
       );

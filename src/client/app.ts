@@ -326,7 +326,7 @@ class App {
         const a = this.lastSessionArgs;
         this.startLocal(a.kind, a.mode, a.level);
       }
-      if (kb.takePressed("KeyQ")) {
+      if (kb.takePressed("KeyT")) {
         this.pinMode = !this.pinMode;
         this.render();
       }

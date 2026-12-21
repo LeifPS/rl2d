@@ -145,15 +145,16 @@ export const QUICK_CHAT = [
   "Gutes Spiel!",
 ];
 
-export function packInput(i: { x: number; y: number; jump: boolean; boost: boolean }): PackedInput {
-  return [Math.round(i.x * 100) / 100, Math.round(i.y * 100) / 100, (i.jump ? 1 : 0) | (i.boost ? 2 : 0)];
+export function packInput(i: { x: number; y: number; jump: boolean; boost: boolean; roll?: number }): PackedInput {
+  const roll = i.roll ? (i.roll > 0 ? 4 : 8) : 0;
+  return [Math.round(i.x * 100) / 100, Math.round(i.y * 100) / 100, (i.jump ? 1 : 0) | (i.boost ? 2 : 0) | roll];
 }
 
-export function unpackInput(p: PackedInput): { x: number; y: number; jump: boolean; boost: boolean } {
+export function unpackInput(p: PackedInput): { x: number; y: number; jump: boolean; boost: boolean; roll: number } {
   const x = Math.max(-1, Math.min(1, Number(p[0]) || 0));
   const y = Math.max(-1, Math.min(1, Number(p[1]) || 0));
   const len = Math.hypot(x, y);
-  return { x: len > 1 ? x / len : x, y: len > 1 ? y / len : y, jump: (p[2] & 1) !== 0, boost: (p[2] & 2) !== 0 };
+  return { x: len > 1 ? x / len : x, y: len > 1 ? y / len : y, jump: (p[2] & 1) !== 0, boost: (p[2] & 2) !== 0, roll: p[2] & 4 ? 1 : p[2] & 8 ? -1 : 0 };
 }
 
 /** Benutzernamen: 3–16 Zeichen, Buchstaben, Ziffern, _ und - */

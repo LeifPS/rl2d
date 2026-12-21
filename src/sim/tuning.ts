@@ -41,7 +41,7 @@ export const DEFAULT_TUNING = {
 
   // Ball
   ballRadius: 1.8,
-  ballRestitution: 0.6,
+  ballRestitution: 0.25,
   ballFriction: 0.3,
   ballDrag: 0.03,
   ballMaxSpeed: 70,
@@ -55,6 +55,8 @@ export const DEFAULT_TUNING = {
   hitVerticalScale: 0.5,
   ballStickPull: 8,
   ballStickFriction: 0.25,
+  /** Höchstgeschwindigkeit, wenn der Ball zwischen zwei Autos eingeklemmt ist */
+  pinchMaxSpeed: 12,
 };
 
 export type Tuning = typeof DEFAULT_TUNING;
@@ -105,4 +107,5 @@ export const TUNING_META: TuningMeta[] = [
   { group: "Treffer", key: "hitVerticalScale", label: "Vertikalanteil Extra", min: 0, max: 1, step: 0.01 },
   { group: "Treffer", key: "ballStickPull", label: "Klebrigkeit (Zug)", min: 0, max: 30, step: 0.5 },
   { group: "Treffer", key: "ballStickFriction", label: "Klebrigkeit (Reibung)", min: 0, max: 1, step: 0.01 },
+  { group: "Treffer", key: "pinchMaxSpeed", label: "Ball eingeklemmt (max. Tempo)", min: 4, max: 60, step: 0.5 },
 ];

@@ -29,13 +29,15 @@ interface Skill {
   defense: number;
   /** Höchstgeschwindigkeit als Anteil */
   speed: number;
+  /** Springt über den Ball, wenn er auf der falschen Seite liegt (statt ihn ins eigene Tor zu schieben) */
+  hop: boolean;
 }
 
 const SKILLS: Record<BotLevel, Skill> = {
-  einfach: { reaction: 0.35, lookahead: 0.2, aimError: 4, boost: false, flips: false, aerials: false, defense: 0.2, speed: 0.7 },
-  mittel: { reaction: 0.2, lookahead: 0.45, aimError: 2.2, boost: true, flips: true, aerials: false, defense: 0.5, speed: 0.9 },
-  schwer: { reaction: 0.1, lookahead: 0.7, aimError: 1, boost: true, flips: true, aerials: true, defense: 0.75, speed: 1 },
-  profi: { reaction: 0.04, lookahead: 1, aimError: 0.3, boost: true, flips: true, aerials: true, defense: 0.95, speed: 1 },
+  einfach: { reaction: 0.35, lookahead: 0.2, aimError: 4, boost: false, flips: false, aerials: false, defense: 0.2, speed: 0.7, hop: false },
+  mittel: { reaction: 0.2, lookahead: 0.45, aimError: 2.2, boost: true, flips: true, aerials: false, defense: 0.5, speed: 0.9, hop: false },
+  schwer: { reaction: 0.1, lookahead: 0.7, aimError: 1, boost: true, flips: true, aerials: true, defense: 0.75, speed: 1, hop: true },
+  profi: { reaction: 0.04, lookahead: 1, aimError: 0.3, boost: true, flips: true, aerials: true, defense: 0.95, speed: 1, hop: true },
 };
 
 export interface BotState {
@@ -119,19 +121,43 @@ function think(world: World, car: Car, bot: BotState): Input {
     if (sk.boost && far && speed < world.tuning.maxCarSpeed * 0.95 && car.dir * Math.sign(dx) > 0) input.boost = true;
     if (sk.speed < 1 && speed > world.tuning.maxDriveSpeed * sk.speed) input.x = 0;
 
-    // Springen, wenn der Ball über einem ist
     const above = ball.y - car.y;
-    if (Math.abs(ball.x - car.x) < 3.5 + Math.abs(car.vx) * 0.12 && above > 2 && above < 8 && bot.jumpTimer <= 0) {
+    // Ball liegt auf der falschen Seite und ist im Weg: drüberspringen statt ihn Richtung eigenes Tor zu schieben
+    const wrongSide = (ball.x - car.x) * attackDir < 0;
+    const toBall = Math.sign(ball.x - car.x) || 1;
+    const gap = Math.abs(ball.x - car.x) - (R + 1.5);
+    const closing = (car.vx - ball.vx) * toBall;
+    if (sk.hop && ny > 0.7 && wrongSide && bot.mode !== "defend" && above < 4.5 && bot.jumpTimer <= 0 && closing > 1.5 && gap / closing < 0.35) {
+      input.jump = true;
+      bot.jumpTimer = 0.9;
+    }
+    // Springen, wenn der Ball über einem ist
+    // (gute Bots nur von der richtigen Seite, sonst gibt es Eigentore)
+    const okSide = !sk.hop || !wrongSide || Math.abs(ball.x - car.x) < 1;
+    if (okSide && Math.abs(ball.x - car.x) < 3.5 + Math.abs(car.vx) * 0.12 && above > 2 && above < 8 && bot.jumpTimer <= 0) {
       input.jump = true;
       bot.jumpTimer = 0.6;
     }
+    // Flip-Schuss: Ball flach vor einem, von der richtigen Seite -> hochspringen und in den Ball flippen
+    if (sk.flips && sk.hop && !wrongSide && ny > 0.7 && above < 3 && bot.jumpTimer <= 0 && closing > 4 && gap > 0 && gap / closing < 0.22) {
+      input.jump = true;
+      bot.jumpTimer = 0.5;
+    }
     // Aerial: Ball hoch und grob über einem
-    if (sk.aerials && above > 8 && Math.abs(ball.x - car.x) < 8 && car.boost > 30 && bot.jumpTimer <= 0) {
+    if (sk.aerials && okSide && above > 8 && Math.abs(ball.x - car.x) < 8 && car.boost > 30 && bot.jumpTimer <= 0) {
       input.jump = true;
       bot.jumpTimer = 1.2;
     }
   } else {
     // In der Luft: Nase zum Ball, bei Aerials boosten
+    const hopping = sk.hop && bot.mode !== "defend" && (ball.x - car.x) * attackDir < 0 && Math.abs(ball.x - car.x) < 12;
+    if (hopping) {
+      // beim Drüberspringen Sprung halten und nicht in den Ball flippen
+      if (car.jumpHoldLeft > 0) input.jump = true;
+      input.x = -attackDir;
+      bot.jumpTimer -= DT;
+      return input;
+    }
     const ax = pb.x - car.x;
     const ay = pb.y - car.y;
     const l = Math.hypot(ax, ay) || 1;

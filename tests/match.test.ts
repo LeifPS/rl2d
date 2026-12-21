@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { botInput, createBot, type BotLevel } from "../src/sim/bot";
 import { DT, createWorld, step, type World } from "../src/sim/world";
 
-function playMatch(levels: BotLevel[], mode: "1v1" | "2v2", maxSeconds = 400): World {
+function playMatch(levels: BotLevel[], mode: "1v1" | "2v2", maxSeconds = 400, seed = 0): World {
   const w = createWorld(undefined, { mode, duration: 120 });
-  const bots = w.cars.map((c, i) => createBot(levels[i], c.id));
+  const bots = w.cars.map((c, i) => createBot(levels[i], c.id, seed * 31 + c.id * 7919 + 17));
   for (let i = 0; i < maxSeconds / DT && w.phase !== "ended"; i++) {
     step(w, bots.map((b) => botInput(w, b)));
   }
@@ -46,11 +46,20 @@ describe("Match", () => {
     expect(w.winner).toBe(0);
   });
 
-  it("Profi-Bot schlägt Einfach-Bot", () => {
-    const w = playMatch(["profi", "einfach"], "1v1");
-    expect(w.phase).toBe("ended");
-    expect(w.score[0]).toBeGreaterThan(w.score[1]);
-  });
+  it("Profi-Bot schlägt Einfach-Bot (über mehrere Spiele)", () => {
+    let wins = 0;
+    let goals = 0;
+    let against = 0;
+    for (let seed = 0; seed < 6; seed++) {
+      const w = playMatch(["profi", "einfach"], "1v1", 400, seed);
+      expect(w.phase).toBe("ended");
+      if (w.score[0] > w.score[1]) wins++;
+      goals += w.score[0];
+      against += w.score[1];
+    }
+    expect(wins).toBeGreaterThanOrEqual(4);
+    expect(goals).toBeGreaterThan(against);
+  }, 30000);
 
   it("2v2 mit Bots läuft stabil bis zum Ende", () => {
     const w = playMatch(["mittel", "schwer", "schwer", "mittel"], "2v2");

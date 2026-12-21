@@ -10,17 +10,18 @@ Codename für ein 2D-Autofußball-Spiel (eigenes Spiel im Genre, keine Assets od
 - **Ranked**: MMR (Elo), 5 Platzierungsspiele, Ränge Bronze bis Großmeister (je I–III) und Legende, Saisons (2 Monate), Bestenliste.
 - **Kosmetik**: Karosserie, Lackierung, Reifen, Boost-Spur, Torexplosion, Titel, Namenshintergrund, Avatar-Rahmen, Pins. Alles im Code gezeichnet, Seltenheiten Gewöhnlich bis Exotisch, seltene Teile animiert. Die Hitbox ist bei allen Karosserien gleich.
 - **Wirtschaft**: eine Währung (Funken), Boxen (kaufen oder alle 8 Spiele gratis), Tagesshop mit Einzelteilen und Paket. Kein Echtgeld, kein Handel.
-- **Chat**: Schnellnachrichten (1–8) und Pins (Q, dann 1–9).
+- **Chat**: Schnellnachrichten (1–8) und Pins (T, dann 1–9).
 
 ## Steuerung
 
 | Taste | Aktion |
 | --- | --- |
 | W A S D / Pfeile | fahren, in der Luft drehen und Schwung ändern |
-| Leertaste / J | springen, zweimal = Flip in WASD-Richtung |
-| Shift / K | Boost |
+| Leertaste / J / rechte Maustaste | springen, zweimal = Flip in WASD-Richtung |
+| Shift / K / linke Maustaste | Boost |
+| Q / E | in der Luft rollen |
 | 1 – 8 | Schnellnachricht |
-| Q, dann 1 – 9 | Pin senden |
+| T, dann 1 – 9 | Pin senden |
 | Z | Zoom: folgen / ganze Arena |
 | Esc | Pause / Menü |
 | B | Ball holen (Freies Spiel) |

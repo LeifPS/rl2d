@@ -13,6 +13,8 @@ export interface Input {
   y: number;
   jump: boolean;
   boost: boolean;
+  /** Luftrolle mit Q (+1, gegen den Uhrzeigersinn) und E (-1). Hat in der Luft Vorrang vor WASD. */
+  roll?: number;
 }
 
 export const NO_INPUT: Input = { x: 0, y: 0, jump: false, boost: false };
@@ -527,6 +529,10 @@ function stepCar(world: World, car: Car, input: Input): void {
     if (car.flipping > 0) {
       car.w = car.flipSpin;
       car.flipping -= DT;
+    } else if (input.roll) {
+      // Luftrolle: dreht gleichmäßig, solange Q oder E gehalten wird
+      const desired = clamp(input.roll, -1, 1) * t.airTurnRate;
+      car.w += (desired - car.w) * Math.min(1, 14 * DT);
     } else if (hasInput) {
       // Luftsteuerung: Nase dreht sich zur WASD-Richtung
       const fx = car.dir * Math.cos(car.a);
@@ -955,7 +961,24 @@ export function step(world: World, inputs: Input[]): void {
 
   if (world.ballParked) return;
   stepBall(world, world.ball);
-  for (const car of world.cars) collideCarBall(world, car, world.ball);
+  const bv0 = Math.hypot(world.ball.vx, world.ball.vy);
+  let touching = 0;
+  for (const car of world.cars) {
+    collideCarBall(world, car, world.ball);
+    if (car.touchingBall) touching++;
+  }
+  // Ball zwischen zwei Autos eingeklemmt (z. B. Anstoß): nicht wie aus einer Zange nach oben schießen.
+  // In der Aufnahme springt der Ball beim Anstoß nur etwa eine Autolänge hoch.
+  if (touching >= 2) {
+    const b = world.ball;
+    const v = Math.hypot(b.vx, b.vy);
+    const cap = Math.max(bv0, world.tuning.pinchMaxSpeed);
+    if (v > cap) {
+      b.vx *= cap / v;
+      b.vy *= cap / v;
+    }
+    if (b.vy > world.tuning.pinchMaxSpeed * 0.6) b.vy = world.tuning.pinchMaxSpeed * 0.6;
+  }
 
   // Uhr
   if (!free) {
