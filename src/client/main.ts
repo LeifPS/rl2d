@@ -13,6 +13,8 @@ let showHelp = true;
 let paused = false;
 
 renderer.resize();
+// In einer eingebetteten Ansicht braucht die Seite den Fokus, damit Tasten ankommen
+window.addEventListener("pointerdown", () => window.focus());
 window.addEventListener("resize", () => renderer.resize());
 
 function snapshot(): RenderState {
