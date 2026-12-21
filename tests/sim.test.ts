@@ -99,6 +99,19 @@ describe("Auto", () => {
     expect(maxY).toBeGreaterThan(4);
   });
 
+  it("löst sich ohne Gas von der Wand und landet unten auf den Rädern", () => {
+    const w = createWorld();
+    w.ball.x = -1000;
+    w.car.x = 10;
+    let onWall = false;
+    run(w, RIGHT, 1.2, (x) => (onWall ||= x.car.grounded && x.car.y > 4));
+    expect(onWall).toBe(true);
+    run(w, NO_INPUT, 3);
+    expect(w.car.grounded).toBe(true);
+    expect(w.car.y).toBeLessThan(1);
+    expect(Math.cos(w.car.a)).toBeGreaterThan(0.95);
+  });
+
   it("fällt ohne Gas von der Decke", () => {
     const w = createWorld();
     w.ball.x = 1000;

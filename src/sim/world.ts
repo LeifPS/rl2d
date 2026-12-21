@@ -343,7 +343,16 @@ function stepCar(world: World, car: Car, input: Input): void {
 
     car.wheelSpin += (vt / CAR.wheelRadius) * DT * car.dir;
     // Nur anlegen, solange die Haftung die Schwerkraft hält (sonst fällt man z. B. von der Decke)
-    snapVt = gn - stick <= 0 ? vt : null;
+    // An Wand und Decke braucht man genug Tempo, sonst löst sich das Auto.
+    const steep = ny < 0.7;
+    if (gn - stick > 0 || (steep && Math.abs(vt) < t.wallMinSpeed)) {
+      if (steep && !jumpPressed) {
+        car.vx += nx * 1.5;
+        car.vy += ny * 1.5;
+        car.groundIgnore = 0.2;
+        car.grounded = false;
+      }
+    } else snapVt = vt;
 
     if (jumpPressed) {
       car.vx += nx * t.jumpImpulse;
@@ -490,6 +499,8 @@ function tryLand(world: World, car: Car): void {
   const tx = Math.cos(targetA);
   const ty = Math.sin(targetA);
   const vt = car.vx * tx + car.vy * ty;
+  // Langsam an Wand oder Decke: nicht anhaften, sondern abprallen/herunterfallen
+  if (n.y < 0.7 && Math.abs(vt) < t.wallMinSpeed) return;
   const fx = car.dir * Math.cos(car.a);
   const fy = car.dir * Math.sin(car.a);
   // Fahrtrichtung: nach Bewegung, sonst nach der Nase

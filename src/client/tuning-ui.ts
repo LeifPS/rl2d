@@ -1,6 +1,6 @@
 import { DEFAULT_TUNING, TUNING_META, type Tuning } from "../sim/tuning";
 
-const STORAGE_KEY = "rl2d.tuning.v4";
+const STORAGE_KEY = "rl2d.tuning.v5";
 
 export function loadTuning(): Tuning {
   const t = { ...DEFAULT_TUNING };

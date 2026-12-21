@@ -9,12 +9,13 @@ export const DEFAULT_TUNING = {
   maxCarSpeed: 57.5,
   throttleAccel: 80,
   brakeDecel: 90,
-  coastDecel: 7,
+  coastDecel: 15,
   turnaroundSpeed: 5,
 
   // Haftung an Boden, Wand und Decke (Vielfaches der Schwerkraft)
-  stickIdle: 0.45,
-  stickThrottle: 1.5,
+  stickIdle: 0.2,
+  stickThrottle: 1.1,
+  wallMinSpeed: 12,
 
   // Boost
   boostAccel: 20,
@@ -74,6 +75,7 @@ export const TUNING_META: TuningMeta[] = [
   { group: "Fahren", key: "turnaroundSpeed", label: "Wenden unter Geschw.", min: 0, max: 20, step: 0.5 },
   { group: "Haftung", key: "stickIdle", label: "Haftung ohne Gas", min: 0, max: 2, step: 0.05 },
   { group: "Haftung", key: "stickThrottle", label: "Haftung mit Gas", min: 0, max: 3, step: 0.05 },
+  { group: "Haftung", key: "wallMinSpeed", label: "Mindesttempo Wand/Decke", min: 0, max: 40, step: 0.5 },
   { group: "Boost", key: "boostAccel", label: "Boost-Schub", min: 5, max: 80, step: 0.5 },
   { group: "Boost", key: "boostUsePerSec", label: "Verbrauch pro s", min: 5, max: 100, step: 0.5 },
   { group: "Boost", key: "boostRechargePerSec", label: "Aufladen pro s", min: 5, max: 200, step: 1 },
