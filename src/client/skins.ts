@@ -3,7 +3,7 @@
 // Alle Karosserien haben dieselbe Hitbox (fair), nur das Aussehen ändert sich.
 
 import { CAR } from "../sim/world";
-import type { Loadout } from "../shared/cosmetics";
+import { ITEMS, ITEM_BY_ID, type ItemParams, type Loadout } from "../shared/cosmetics";
 
 export const TEAM_COLORS = [
   { main: "#ff8a1f", dark: "#c95a08", light: "#ffc27a", glow: "#ffb347" },
@@ -130,6 +130,95 @@ const BODIES: Record<string, BodyShape> = {
   },
 };
 
+/** Karosserie aus Parametern bauen (Dachhöhe, Fronthaube, Heck, Kabinenlage, Scheibenneigung). */
+function makeBody(p: ItemParams): BodyShape {
+  const roof = p.roof ?? 0.7;
+  const fr = p.front ?? 0.3;
+  const re = p.rear ?? 0.36;
+  const cf = p.cabF ?? 0.45;
+  const cr = p.cabR ?? -0.7;
+  const rk = p.rake ?? 0.3;
+  const pts: Array<[number, number]> = [
+    [-1.55, -0.28], [1.6, -0.28], [1.66, Math.min(fr - 0.1, 0.0)], [1.3, fr], [cf + rk, fr + 0.04],
+    [cf, roof], [cr, roof], [cr - rk * 0.5, re + 0.04], [-1.42, re], [-1.6, re - 0.14],
+  ];
+  const wy0 = Math.max(fr, re) + 0.06;
+  const wy1 = roof - 0.08;
+  const t = (wy0 - (fr + 0.04)) / Math.max(0.01, roof - (fr + 0.04));
+  const wxF = cf + rk - rk * Math.min(1, Math.max(0, t)) - 0.06;
+  const mid = cr + (cf - cr) * 0.35;
+  const win: Array<[number, number]> = [[wxF, wy0], [cf - 0.04, wy1], [mid, wy1], [mid, wy0]];
+  const extra = p.extra;
+  const rb = !!p.rainbow;
+  return {
+    pts,
+    round: p.round ?? 0.1,
+    win,
+    glowLines: rb,
+    extra: extra
+      ? (ctx, c) => {
+          ctx.strokeStyle = OUT;
+          ctx.lineWidth = 0.05;
+          const wing = (x: number, y: number, w: number) => {
+            ctx.fillStyle = "#2a2140";
+            ctx.beginPath();
+            ctx.rect(x + w * 0.4, re - 0.05, 0.07, y - re + 0.05);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = c.dark;
+            ctx.beginPath();
+            ctx.moveTo(x - 0.05, y);
+            ctx.lineTo(x + w, y + 0.04);
+            ctx.lineTo(x + w, y + 0.14);
+            ctx.lineTo(x - 0.1, y + 0.14);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          };
+          if (extra === "lippe") {
+            ctx.fillStyle = c.dark;
+            ctx.beginPath();
+            ctx.moveTo(-1.55, re - 0.02);
+            ctx.lineTo(-1.25, re - 0.02);
+            ctx.lineTo(-1.62, re + 0.14);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          } else if (extra === "fluegel") wing(-1.7, re + 0.3, 0.6);
+          else if (extra === "doppelfluegel") {
+            wing(-1.72, re + 0.34, 0.62);
+            wing(-1.62, re + 0.16, 0.45);
+          } else if (extra === "hutze") {
+            ctx.fillStyle = c.dark;
+            ctx.beginPath();
+            ctx.moveTo(0.75, fr - 0.02);
+            ctx.lineTo(0.95, fr + 0.16);
+            ctx.lineTo(1.15, fr + 0.16);
+            ctx.lineTo(1.2, fr - 0.02);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          } else if (extra === "buegel") {
+            ctx.fillStyle = "#5c6170";
+            ctx.beginPath();
+            ctx.rect(1.52, -0.25, 0.16, fr + 0.1);
+            ctx.fill();
+            ctx.stroke();
+          } else if (extra === "finne") {
+            ctx.fillStyle = c.light;
+            ctx.beginPath();
+            ctx.moveTo(cr + 0.1, roof - 0.02);
+            ctx.lineTo(cr - 0.5, roof + 0.25);
+            ctx.lineTo(cr - 0.45, re);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          }
+        }
+      : undefined,
+  };
+}
+
 function roundedPath(pts: Array<[number, number]>, r: number): Path2D {
   const p = new Path2D();
   const n = pts.length;
@@ -151,7 +240,11 @@ function roundedPath(pts: Array<[number, number]>, r: number): Path2D {
 
 const pathCache = new Map<string, { body: Path2D; win: Path2D }>();
 function bodyPaths(id: string): { body: Path2D; win: Path2D; shape: BodyShape } {
-  const shape = BODIES[id] ?? BODIES["body.funke"];
+  let shape = BODIES[id];
+  if (!shape) {
+    const p = ITEM_BY_ID[id]?.p;
+    shape = p && p.roof !== undefined ? (BODIES[id] = makeBody(p)) : BODIES["body.funke"];
+  }
   let c = pathCache.get(id);
   if (!c) {
     c = { body: roundedPath(shape.pts, shape.round), win: roundedPath(shape.win, 0.05) };
@@ -267,8 +360,11 @@ function drawWrap(ctx: CanvasRenderingContext2D, id: string, c: TeamColors, s: S
       ctx.globalAlpha = 1;
       break;
     }
-    default:
+    default: {
+      const p = ITEM_BY_ID[id]?.p;
+      if (p?.pat) drawPattern(ctx, p, c, s);
       break;
+    }
   }
   // Schattierung (Cel-Shading)
   ctx.fillStyle = "rgba(20,10,40,0.25)";
@@ -281,6 +377,158 @@ function drawWrap(ctx: CanvasRenderingContext2D, id: string, c: TeamColors, s: S
   ctx.lineTo(-1.5, 0.24);
   ctx.closePath();
   ctx.fill();
+}
+
+/** Muster für erzeugte Lackierungen. Fläche: x -2..2, y -0.5..1.1 */
+function drawPattern(ctx: CanvasRenderingContext2D, p: ItemParams, c: TeamColors, s: SkinState): void {
+  const t = p.anim ? s.time : 0;
+  const ac = (i = 0) => (p.rainbow ? rainbow(s.time, i * 47) : p.cols?.[i % Math.max(1, p.cols.length)] ?? "#ffffff");
+  const off = p.anim ? (t * 0.6) % 1 : 0;
+  ctx.fillStyle = ac(0);
+  ctx.strokeStyle = ac(0);
+  switch (p.pat) {
+    case "zweifarbig":
+      ctx.fillRect(-2, -0.5, 4, 0.55);
+      break;
+    case "doppelstreifen":
+      ctx.fillRect(-2, 0.0, 4, 0.08);
+      ctx.fillRect(-2, 0.14, 4, 0.08);
+      ctx.fillRect(-0.15, -0.5, 0.1, 1.6);
+      break;
+    case "punkte":
+      for (let x = -2; x < 2.2; x += 0.28)
+        for (let y = -0.4, r = 0; y < 1.1; y += 0.24, r++) {
+          ctx.beginPath();
+          ctx.arc(x + (r % 2) * 0.14, y, 0.06, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      break;
+    case "diagonal":
+      for (let x = -3 + off * 0.5; x < 2.5; x += 0.5) {
+        if (p.anim) ctx.fillStyle = ac(Math.round(x * 2));
+        ctx.beginPath();
+        ctx.moveTo(x, -0.5);
+        ctx.lineTo(x + 0.2, -0.5);
+        ctx.lineTo(x + 0.9, 1.1);
+        ctx.lineTo(x + 0.7, 1.1);
+        ctx.closePath();
+        ctx.fill();
+      }
+      break;
+    case "zickzack":
+      ctx.lineWidth = 0.08;
+      for (const y0 of [-0.1, 0.25]) {
+        ctx.beginPath();
+        for (let i = 0; i <= 20; i++) ctx.lineTo(-2 + i * 0.2, y0 + (i % 2) * 0.16);
+        ctx.stroke();
+      }
+      break;
+    case "winkel":
+      ctx.lineWidth = 0.1;
+      for (let x = -2; x < 2.4; x += 0.42) {
+        ctx.beginPath();
+        ctx.moveTo(x, -0.5);
+        ctx.lineTo(x + 0.25, 0.2);
+        ctx.lineTo(x, 0.9);
+        ctx.stroke();
+      }
+      break;
+    case "wellen":
+      ctx.lineWidth = 0.09;
+      for (let k = 0; k < 4; k++) {
+        if (p.anim) ctx.strokeStyle = ac(k);
+        ctx.beginPath();
+        for (let x = -2; x <= 2; x += 0.05) ctx.lineTo(x, -0.3 + k * 0.28 + Math.sin(x * 4 + t * 3 + k) * 0.07);
+        ctx.stroke();
+      }
+      break;
+    case "kreise":
+      ctx.lineWidth = 0.07;
+      for (let r = 0.12; r < 0.7; r += 0.18) {
+        ctx.beginPath();
+        ctx.arc(0.1, 0.2, r, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      break;
+    case "waben": {
+      ctx.lineWidth = 0.035;
+      const R = 0.15;
+      for (let row = 0, y = -0.5; y < 1.2; y += R * 1.5, row++)
+        for (let x = -2 + (row % 2) * R * 0.87; x < 2.2; x += R * 1.74) {
+          if (p.rainbow) ctx.strokeStyle = rainbow(s.time, x * 60 + y * 90);
+          ctx.beginPath();
+          for (let k = 0; k < 6; k++) ctx.lineTo(x + Math.cos((k * Math.PI) / 3 + Math.PI / 6) * R, y + Math.sin((k * Math.PI) / 3 + Math.PI / 6) * R);
+          ctx.closePath();
+          ctx.stroke();
+        }
+      break;
+    }
+    case "carbon":
+      ctx.globalAlpha = 0.85;
+      for (let x = -2; x < 2; x += 0.12)
+        for (let y = -0.5; y < 1.1; y += 0.12) {
+          ctx.fillStyle = (Math.round(x / 0.12) + Math.round(y / 0.12)) % 2 ? "#15151c" : "#2a2a36";
+          ctx.fillRect(x, y, 0.12, 0.12);
+        }
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = ac(0);
+      ctx.fillRect(-2, 0.08, 4, 0.06);
+      break;
+    case "tiger":
+      for (let x = -1.9; x < 2; x += 0.34) {
+        ctx.beginPath();
+        ctx.moveTo(x, 1.1);
+        ctx.quadraticCurveTo(x + 0.12, 0.5, x - 0.02, 0.15);
+        ctx.quadraticCurveTo(x + 0.2, 0.5, x + 0.12, 1.1);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(x + 0.17, -0.5);
+        ctx.quadraticCurveTo(x + 0.08, -0.15, x + 0.2, 0.05);
+        ctx.quadraticCurveTo(x + 0.24, -0.2, x + 0.3, -0.5);
+        ctx.fill();
+      }
+      break;
+    case "splitter": {
+      const tri: Array<[number, number, number, number, number, number]> = [
+        [-1.6, -0.5, -0.9, 0.6, -0.5, -0.1], [-0.4, 1.1, 0.2, 0.0, 0.5, 0.9], [0.6, -0.5, 1.2, 0.5, 1.5, -0.2],
+        [-1.2, 1.1, -0.7, 0.4, -0.3, 1.1], [1.0, 1.1, 1.4, 0.3, 1.8, 0.9], [-0.2, -0.5, 0.3, 0.2, 0.0, -0.5],
+      ];
+      tri.forEach((q, i) => {
+        if (p.rainbow) ctx.fillStyle = rainbow(s.time, i * 60);
+        ctx.beginPath();
+        ctx.moveTo(q[0], q[1]);
+        ctx.lineTo(q[2], q[3]);
+        ctx.lineTo(q[4], q[5]);
+        ctx.closePath();
+        ctx.fill();
+      });
+      break;
+    }
+    case "schuppen": {
+      ctx.lineWidth = 0.035;
+      for (let row = 0, y = 1.1; y > -0.6; y -= 0.14, row++)
+        for (let x = -2 + (row % 2) * 0.12; x < 2.2; x += 0.24) {
+          if (p.rainbow) ctx.strokeStyle = rainbow(s.time, x * 50 + row * 30);
+          ctx.beginPath();
+          ctx.arc(x, y, 0.12, Math.PI, 0, true);
+          ctx.stroke();
+        }
+      break;
+    }
+    case "pixel": {
+      const sz = 0.16;
+      for (let x = -2; x < 2; x += sz)
+        for (let y = -0.5; y < 1.1; y += sz) {
+          const hsh = Math.sin(Math.round(x / sz) * 12.9898 + Math.round(y / sz) * 78.233 + Math.floor(t * 4)) * 43758.5453;
+          const v = hsh - Math.floor(hsh);
+          if (v < 0.38) {
+            ctx.fillStyle = v < 0.12 && p.cols && p.cols[1] ? p.cols[1] : ac(0);
+            ctx.fillRect(x, y, sz, sz);
+          }
+        }
+      break;
+    }
+  }
 }
 
 // ---------- Reifen ----------
@@ -384,7 +632,12 @@ function drawWheel(ctx: CanvasRenderingContext2D, id: string, c: TeamColors, s: 
         ctx.stroke();
       }
       break;
-    default:
+    default: {
+      const p = ITEM_BY_ID[id]?.p;
+      if (p?.hub) {
+        drawHub(ctx, p, c, s, hubR);
+        break;
+      }
       ctx.fillStyle = "#f2f2f2";
       ctx.beginPath();
       ctx.arc(0, 0, hubR * 0.92, 0, Math.PI * 2);
@@ -399,8 +652,89 @@ function drawWheel(ctx: CanvasRenderingContext2D, id: string, c: TeamColors, s: 
         ctx.arc(Math.cos(a) * WR * 0.26, Math.sin(a) * WR * 0.26, 0.05, 0, Math.PI * 2);
         ctx.fill();
       }
+    }
   }
   ctx.restore();
+}
+
+function drawHub(ctx: CanvasRenderingContext2D, p: ItemParams, c: TeamColors, s: SkinState, R: number): void {
+  const color = p.rainbow ? rainbow(s.time, 0, 65) : p.cols?.[0] ?? "#c0c7d4";
+  if (p.glow) {
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 8 * (0.6 + 0.4 * Math.sin(s.time * 6));
+  }
+  ctx.fillStyle = color;
+  ctx.strokeStyle = color;
+  switch (p.hub) {
+    case "fuenf":
+      ctx.lineWidth = 0.07;
+      for (let i = 0; i < 5; i++) {
+        const a = (i * 2 * Math.PI) / 5;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(a) * R, Math.sin(a) * R);
+        ctx.stroke();
+      }
+      ctx.lineWidth = 0.04;
+      ctx.beginPath();
+      ctx.arc(0, 0, R, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
+    case "scheibe":
+      ctx.beginPath();
+      ctx.arc(0, 0, R, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "rgba(0,0,0,0.35)";
+      ctx.beginPath();
+      ctx.arc(0, 0, R * 0.35, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,0.5)";
+      ctx.fillRect(-R * 0.1, R * 0.55, R * 0.2, R * 0.3);
+      break;
+    case "stern":
+      ctx.beginPath();
+      for (let j = 0; j < 12; j++) {
+        const rr = j % 2 ? R * 0.4 : R;
+        const a = (j * Math.PI) / 6;
+        ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      }
+      ctx.closePath();
+      ctx.fill();
+      break;
+    case "kreuz":
+      ctx.fillRect(-R, -R * 0.18, R * 2, R * 0.36);
+      ctx.fillRect(-R * 0.18, -R, R * 0.36, R * 2);
+      ctx.lineWidth = 0.035;
+      ctx.beginPath();
+      ctx.arc(0, 0, R, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
+    case "ringe":
+      ctx.lineWidth = 0.05;
+      for (const k of [1, 0.66, 0.33]) {
+        ctx.beginPath();
+        ctx.arc(0, 0, R * k, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      break;
+    case "schaufel":
+      for (let i = 0; i < 4; i++) {
+        ctx.rotate(Math.PI / 2);
+        if (p.rainbow) ctx.fillStyle = rainbow(s.time, i * 90, 65);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(R * 0.9, 0, R, R * 0.7);
+        ctx.lineTo(R * 0.2, R * 0.3);
+        ctx.closePath();
+        ctx.fill();
+      }
+      break;
+  }
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = c.main;
+  ctx.beginPath();
+  ctx.arc(0, 0, 0.045, 0, Math.PI * 2);
+  ctx.fill();
 }
 
 // ---------- Auto zeichnen ----------
@@ -567,6 +901,43 @@ export const EXPLOSIONS: Record<string, ExplosionStyle> = {
   "explosion.loch": { count: 120, speed: 30, life: 1.4, colors: (_c, i) => (i % 2 ? "#7b2cff" : "#1a0f3a"), shape: "circle", gravity: 0, rings: 3, implode: true },
   "explosion.supernova": { count: 200, speed: 60, life: 1.8, colors: (_c, i, t) => rainbow(t, i * 7, 65), shape: "star", gravity: 4, rings: 5 },
 };
+
+// Erzeugte Spuren und Explosionen aus dem Katalog übernehmen
+for (const item of ITEMS) {
+  const p = item.p;
+  if (!p) continue;
+  if (item.cat === "trail" && !TRAILS[item.id]) {
+    const cols = p.cols ?? ["#ffffff"];
+    const pulse = !!p.anim;
+    TRAILS[item.id] = {
+      colors: p.rainbow
+        ? (t, i) => [rainbow(t, i * 40), rainbow(t, i * 40 + 90), rainbow(t, i * 40 + 180)]
+        : pulse
+          ? (t, i) => {
+              const k = Math.floor(t * 8 + i) % cols.length;
+              return [cols[k], cols[(k + 1) % cols.length], cols[(k + 2) % cols.length]];
+            }
+          : () => cols,
+      size: p.size ?? 0.4,
+      life: p.life ?? 0.35,
+      gravity: p.gravity ?? 0,
+      shape: p.shape ?? "circle",
+    };
+  }
+  if (item.cat === "explosion" && !EXPLOSIONS[item.id]) {
+    const cols = p.cols ?? ["#ffffff"];
+    EXPLOSIONS[item.id] = {
+      count: p.count ?? 100,
+      speed: p.speed ?? 40,
+      life: p.life ?? 1.4,
+      colors: p.rainbow ? (_c, i, t) => rainbow(t, i * 9, 62) : (_c, i) => cols[i % cols.length],
+      shape: p.shape ?? "circle",
+      gravity: p.gravity ?? 8,
+      rings: p.rings ?? 1,
+      implode: p.implode,
+    };
+  }
+}
 
 // ---------- Vorschaubilder für Menüs ----------
 

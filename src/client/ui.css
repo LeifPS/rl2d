@@ -398,7 +398,29 @@
   animation: rainbow-move 5s linear infinite;
 }
 
+.banner-anim {
+  background-size: 300% 100%;
+  animation: rainbow-move 6s linear infinite;
+}
+.banner-rainbow {
+  background: linear-gradient(90deg, #ff4d4d, #ffd23f, #4dff88, #3dd6ff, #a855f7, #ff4d4d);
+  background-size: 300% 100%;
+  animation: rainbow-move 4s linear infinite;
+}
+
 /* Avatar-Rahmen */
+.avatar[data-icon]::before {
+  content: attr(data-icon);
+  position: absolute;
+  top: -16px;
+  font-size: 16px;
+}
+.frame-pulse {
+  animation: frame-pulse 1.6s ease-in-out infinite;
+}
+@keyframes frame-pulse {
+  50% { filter: brightness(1.35) saturate(1.3); }
+}
 .frame-schlicht { box-shadow: 0 0 0 3px #9aa3b2; }
 .frame-doppelt { box-shadow: 0 0 0 2px #fff, 0 0 0 5px #9aa3b2; }
 .frame-zahnrad { outline: 3px dashed #3d8bff; outline-offset: 2px; }

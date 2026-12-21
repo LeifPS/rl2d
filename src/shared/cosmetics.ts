@@ -44,13 +44,52 @@ export interface Item {
   rarity: Rarity;
   /** Bekommt jeder Spieler von Anfang an */
   starter?: boolean;
+  /** Zeichen-Parameter für erzeugte Teile (siehe Katalog unten) */
+  p?: ItemParams;
+}
+
+/** Parameter, mit denen der Client erzeugte Teile zeichnet. */
+export interface ItemParams {
+  // Karosserie
+  roof?: number;
+  front?: number;
+  rear?: number;
+  cabF?: number;
+  cabR?: number;
+  rake?: number;
+  round?: number;
+  extra?: "lippe" | "fluegel" | "hutze" | "buegel" | "finne" | "doppelfluegel";
+  // Lackierung
+  pat?: string;
+  // Farben (Lackierung, Reifen, Spur, Explosion, Hintergrund, Rahmen)
+  cols?: string[];
+  // Animiert (Farbverlauf wandert / Regenbogen)
+  anim?: boolean;
+  rainbow?: boolean;
+  // Reifen
+  hub?: string;
+  glow?: boolean;
+  // Spur / Explosion
+  shape?: "circle" | "square" | "star" | "spark";
+  size?: number;
+  life?: number;
+  gravity?: number;
+  count?: number;
+  speed?: number;
+  rings?: number;
+  implode?: boolean;
+  // Rahmen
+  frame?: "einfach" | "doppelt" | "gestrichelt" | "leuchten";
+  icon?: string;
+  // Pin
+  glyph?: string;
 }
 
 function it(cat: Category, id: string, name: string, rarity: Rarity, starter = false): Item {
   return { id: `${cat}.${id}`, cat, name, rarity, starter };
 }
 
-export const ITEMS: Item[] = [
+const BASE_ITEMS: Item[] = [
   // Karosserien (Hitbox ist bei allen gleich, nur das Aussehen ändert sich)
   it("body", "funke", "Funke", "gewoehnlich", true),
   it("body", "keil", "Keil", "gewoehnlich", true),
@@ -138,6 +177,10 @@ export const ITEMS: Item[] = [
   it("pin", "regenbogen", "Regenbogen", "exotisch"),
 ];
 
+import { generatedItems } from "./catalog";
+
+export const ITEMS: Item[] = [...BASE_ITEMS, ...generatedItems()];
+
 export const ITEM_BY_ID: Record<string, Item> = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
 
 export const PIN_GLYPHS: Record<string, string> = {
@@ -152,6 +195,7 @@ export const PIN_GLYPHS: Record<string, string> = {
   "pin.krone": "👑",
   "pin.regenbogen": "🌈",
 };
+for (const i of ITEMS) if (i.cat === "pin" && i.p?.glyph) PIN_GLYPHS[i.id] = i.p.glyph;
 
 /** Ausgerüstete Gegenstände (Kategorie -> Item-ID). Pins werden nicht ausgerüstet. */
 export type Loadout = Record<Exclude<Category, "pin">, string>;

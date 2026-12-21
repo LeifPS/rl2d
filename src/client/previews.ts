@@ -138,8 +138,11 @@ function drawBanner(canvas: HTMLCanvasElement, id: string, time: number): void {
   const h = canvas.height;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, w, h);
-  const cols = BANNER_COLORS[id] ?? BANNER_COLORS["banner.nacht"];
-  const shift = cols.length > 2 ? (time * 0.15) % 1 : 0;
+  const ip = ITEM_BY_ID[id]?.p;
+  const cols = ip?.rainbow
+    ? [0, 60, 120, 180, 240, 300].map((o) => rainbow(time, o, 55))
+    : BANNER_COLORS[id] ?? ip?.cols ?? BANNER_COLORS["banner.nacht"];
+  const shift = cols.length > 2 && (ip ? ip.anim : true) ? (time * 0.15) % 1 : 0;
   const g = ctx.createLinearGradient(-shift * w, 0, w * 2 - shift * w, 0);
   const all = [...cols, ...cols];
   all.forEach((c, i) => g.addColorStop(i / (all.length - 1), c));
@@ -177,6 +180,34 @@ function drawFrame(canvas: HTMLCanvasElement, id: string, time: number): void {
   ctx.arc(cx, cy, r, 0, Math.PI * 2);
   ctx.fill();
   ctx.lineWidth = 4;
+  const fp = ITEM_BY_ID[id]?.p;
+  if (fp?.frame) {
+    const c0 = fp.rainbow ? rainbow(time) : fp.cols?.[0] ?? "#9aa3b2";
+    const c1 = fp.rainbow ? rainbow(time, 120) : fp.cols?.[1] ?? c0;
+    if (fp.frame === "leuchten") {
+      ctx.shadowColor = c0;
+      ctx.shadowBlur = fp.anim ? 8 + 6 * Math.sin(time * 4) : 10;
+    }
+    if (fp.frame === "gestrichelt") ctx.setLineDash([5, 4]);
+    ctx.strokeStyle = c0;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + 3, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    if (fp.frame === "doppelt" || fp.cols?.[1] || fp.rainbow) {
+      ctx.strokeStyle = c1;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r + 8, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.shadowBlur = 0;
+    if (fp.icon) {
+      ctx.font = `${Math.round(h * 0.26)}px system-ui, "Apple Color Emoji", "Segoe UI Emoji"`;
+      ctx.textAlign = "center";
+      ctx.fillText(fp.icon, cx, cy - r - 2);
+    }
+    return;
+  }
   ctx.strokeStyle = id === "frame.prisma" ? rainbow(time) : FRAME_COLORS[id] ?? "#9aa3b2";
   if (id === "frame.zahnrad") ctx.setLineDash([5, 4]);
   ctx.beginPath();
@@ -216,7 +247,8 @@ export function itemPreview(itemId: string, base: Loadout, team: 0 | 1 = 0): HTM
   canvas.width = Math.round(116 * dpr);
   canvas.height = Math.round(66 * dpr);
   if (!item) return canvas;
-  const anim = item.rarity === "legendaer" || item.rarity === "exotisch" || item.cat === "trail" || item.cat === "explosion";
+  const anim =
+    item.rarity === "legendaer" || item.rarity === "exotisch" || !!item.p?.anim || item.cat === "trail" || item.cat === "explosion";
   const draw = (t: number) => {
     switch (item.cat) {
       case "body":
@@ -258,4 +290,31 @@ export function carShowcase(getLoadout: () => Loadout, team: 0 | 1 = 0): HTMLCan
   canvas.height = Math.round(220 * dpr);
   animate(canvas, (t) => drawCarPreview(canvas, getLoadout(), team, t));
   return canvas;
+}
+
+/** CSS für Namenshintergrund (Spielerkarte). Alte Teile haben eigene Klassen. */
+export function bannerAttrs(id: string): { class: string; style?: string } {
+  const p = ITEM_BY_ID[id]?.p;
+  if (!p) return { class: `banner-${id.split(".")[1] ?? "nacht"}` };
+  if (p.rainbow) return { class: "banner-rainbow" };
+  const cols = p.cols ?? ["#1b2140", "#2d3870"];
+  if (p.anim)
+    return { class: "banner-anim", style: `background-image:linear-gradient(90deg, ${[...cols, cols[0]].join(", ")})` };
+  return { class: "", style: `background:linear-gradient(90deg, ${cols.join(", ")})` };
+}
+
+/** CSS für Avatar-Rahmen. */
+export function frameAttrs(id: string): { class: string; style?: string; "data-icon"?: string } {
+  const p = ITEM_BY_ID[id]?.p;
+  if (!p) return { class: `frame-${id.split(".")[1] ?? "schlicht"}` };
+  const c0 = p.cols?.[0] ?? "#9aa3b2";
+  const c1 = p.cols?.[1] ?? c0;
+  const icon = p.icon ? { "data-icon": p.icon } : {};
+  if (p.rainbow) return { class: "frame-prisma", ...icon };
+  let style = "";
+  if (p.frame === "einfach") style = `box-shadow:0 0 0 3px ${c0}`;
+  else if (p.frame === "doppelt") style = `box-shadow:0 0 0 2px ${c0}, 0 0 0 5px ${c1}`;
+  else if (p.frame === "gestrichelt") style = `outline:3px dashed ${c0};outline-offset:2px`;
+  else style = `box-shadow:0 0 0 3px ${c0}, 0 0 0 5px ${c1}, 0 0 14px ${c0}`;
+  return { class: p.anim ? "frame-pulse" : "", style, ...icon };
 }

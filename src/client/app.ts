@@ -15,7 +15,7 @@ import {
   type Item,
   type Loadout,
 } from "../shared/cosmetics";
-import { BOX_ODDS, BOX_PRICE, CURRENCY, ITEM_PRICE, type ShopOffer } from "../shared/economy";
+import { BOX_ODDS, BOX_PRICE, CURRENCY, ITEM_PRICE, rollRarity, type ShopOffer } from "../shared/economy";
 import type { MatchReward, Profile, RankedMode } from "../shared/profile";
 import type { FriendInfo, HubServerMsg, LeaderboardEntry, LobbyInfo, PartyInfo, QueueInfo } from "../shared/protocol";
 import { QUICK_CHAT, validName } from "../shared/protocol";
@@ -23,7 +23,7 @@ import { PLACEMENT_GAMES, isPlaced, rankFor } from "../shared/ranks";
 import { pickBackend, type Backend } from "./backend";
 import { CAR_STYLES, CAR_STYLE_NAMES } from "./cars";
 import { Keyboard } from "./input";
-import { carShowcase, itemPreview } from "./previews";
+import { bannerAttrs, carShowcase, frameAttrs, itemPreview } from "./previews";
 import { Renderer } from "./render";
 import { LocalSession, OnlineSession, type GameSession } from "./session";
 import { Tutorial } from "./tutorial";
@@ -72,13 +72,17 @@ function titleEl(id: string): HTMLElement {
 }
 
 function avatarEl(name: string, frame: string): HTMLElement {
-  return h("div", { class: `avatar frame-${frame.split(".")[1] ?? "schlicht"}` }, name.slice(0, 1).toUpperCase());
+  const fa = frameAttrs(frame);
+  return h("div", { ...fa, class: `avatar ${fa.class}` }, name.slice(0, 1).toUpperCase());
 }
 
 function playerCard(name: string, title: string, banner: string, frame: string): HTMLElement {
   return h(
     "div",
-    { class: `player-card banner-${banner.split(".")[1] ?? "nacht"}` },
+    (() => {
+      const ba = bannerAttrs(banner);
+      return { ...ba, class: `player-card ${ba.class}` };
+    })(),
     avatarEl(name, frame),
     h("div", null, h("div", { class: "pname" }, name), titleEl(title)),
   );
@@ -905,19 +909,27 @@ class App {
         opening = false;
         return;
       }
-      // Walze mit zufälligen Teilen, das Gewonnene landet unter der Markierung
-      const pool = ITEMS.filter((i) => !i.starter);
+      // Walze mit zufälligen Teilen (nach Box-Quoten gemischt), das Gewonnene landet genau unter der Markierung
+      const filler = () => {
+        const rar = rollRarity(Math.random());
+        const pool = ITEMS.filter((i) => !i.starter && i.rarity === rar);
+        return pool[Math.floor(Math.random() * pool.length)] ?? ITEMS[ITEMS.length - 1];
+      };
       const reel = h("div", { class: "box-reel" });
       const N = 40;
       const target = N - 5;
+      const cards: HTMLElement[] = [];
       for (let i = 0; i < N; i++) {
-        const it = i === target ? r.item : pool[Math.floor(Math.random() * pool.length)];
-        reel.append(this.itemCard(it, { owned: true }));
+        const card = this.itemCard(i === target ? r.item : filler(), { owned: true });
+        cards.push(card);
+        reel.append(card);
       }
       stage.replaceChildren(reel, h("div", { class: "box-marker" }));
       result.textContent = "";
-      const cardW = 130 + 10;
-      const endX = -(target * cardW) + stage.clientWidth / 2 - 65 + (Math.random() - 0.5) * 60;
+      // Position aus dem echten Layout messen statt schätzen
+      const tc = cards[target];
+      const jitter = (Math.random() - 0.5) * tc.offsetWidth * 0.6;
+      const endX = -(tc.offsetLeft + tc.offsetWidth / 2) + stage.clientWidth / 2 + jitter;
       reel.animate([{ transform: "translateX(0)" }, { transform: `translateX(${endX}px)` }], {
         duration: 4200,
         easing: "cubic-bezier(0.1, 0.7, 0.1, 1)",
