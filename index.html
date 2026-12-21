@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <title>rl2d</title>
+    <meta name="claude:search" content="rl2d, ein 2D-Autofußball-Spiel: Auto per Tastatur steuern, springen, flippen, boosten und einen großen Fußball ins Tor schießen. Mit Menü, Garage, Shop, Boxen, Spielen gegen Bots und online." />
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #070a1c;
+        color: #fff;
+        font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+        -webkit-user-select: none;
+        user-select: none;
+        touch-action: none;
+      }
+      canvas {
+        display: block;
+      }
+      .tuning {
+        position: fixed;
+        top: 70px;
+        right: 12px;
+        width: 320px;
+        max-height: calc(100% - 180px);
+        overflow-y: auto;
+        background: rgba(10, 14, 32, 0.92);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 12px;
+        padding: 10px 12px;
+        font-size: 12px;
+        backdrop-filter: blur(6px);
+      }
+      .tuning-head {
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 4px;
+        font-size: 14px;
+      }
+      .tuning-head span {
+        opacity: 0.5;
+        font-size: 11px;
+      }
+      .tuning-group {
+        margin-top: 10px;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        font-size: 10px;
+        color: #ffb15c;
+      }
+      .tuning-row {
+        display: grid;
+        grid-template-columns: 130px 1fr 44px;
+        gap: 6px;
+        align-items: center;
+        margin: 3px 0;
+      }
+      .tuning-row input {
+        width: 100%;
+      }
+      .tuning-val {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      .tuning-buttons {
+        display: flex;
+        gap: 8px;
+        margin-top: 12px;
+      }
+      .tuning-buttons button {
+        flex: 1;
+        background: #2f8dff;
+        color: #fff;
+        border: 0;
+        border-radius: 8px;
+        padding: 8px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .tuning-buttons button + button {
+        background: rgba(255, 255, 255, 0.12);
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+    <div id="ui"></div>
+    <script type="module" src="/src/client/app.ts"></script>
+  </body>
+</html>
