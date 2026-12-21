@@ -1,5 +1,6 @@
 import { ARENA, arenaOutline } from "../sim/arena";
-import { CAR, type SimEvent, type World } from "../sim/world";
+import { type SimEvent, type World } from "../sim/world";
+import { CAR_STYLES, CAR_STYLE_NAMES, drawCarStyle, type CarStyle } from "./cars";
 
 export interface Pose {
   x: number;
@@ -74,6 +75,16 @@ function traceOutline(ctx: CanvasRenderingContext2D): void {
   }
 }
 
+function loadStyle(): CarStyle {
+  try {
+    const v = localStorage.getItem("rl2d.carStyle");
+    if (v && (CAR_STYLES as readonly string[]).includes(v)) return v as CarStyle;
+  } catch {
+    // ignorieren
+  }
+  return "comic";
+}
+
 export class Renderer {
   private ctx: CanvasRenderingContext2D;
   private staticLayer = document.createElement("canvas");
@@ -93,6 +104,7 @@ export class Renderer {
   private layerBuilt = false;
   private cam = { x: 0, y: 10, scale: 10, init: false };
   private zoomMode: "folgen" | "voll" = "folgen";
+  carStyle: CarStyle = loadStyle();
 
   constructor(private canvas: HTMLCanvasElement) {
     const ctx = canvas.getContext("2d");
@@ -164,6 +176,16 @@ export class Renderer {
     this.scale = s;
     this.ox = this.w / 2 - cx * s;
     this.oy = HUD_TOP + availH / 2 + cy * s;
+  }
+
+  nextCarStyle(): void {
+    const i = CAR_STYLES.indexOf(this.carStyle);
+    this.carStyle = CAR_STYLES[(i + 1) % CAR_STYLES.length];
+    try {
+      localStorage.setItem("rl2d.carStyle", this.carStyle);
+    } catch {
+      // ignorieren
+    }
   }
 
   toggleZoom(): string {
@@ -604,116 +626,14 @@ export class Renderer {
     // Nach Landung auf dem Dach klappt das Auto kurz auf die Räder
     const sy = car.landFlip > 0 ? Math.max(0.08, Math.abs(1 - (2 * car.landFlip) / 0.12)) * (car.landFlip > 0.06 ? -1 : 1) : 1;
     ctx.scale(sx, sy);
-
-    // Flip-Reset-Leuchten
-    if (car.flipReset) {
-      ctx.shadowColor = "#c77dff";
-      ctx.shadowBlur = 18 * this.dpr;
-    }
-
-    // Karosserie
-    const body = new Path2D();
-    body.moveTo(-1.5, -0.3);
-    body.lineTo(-1.53, 0.12);
-    body.quadraticCurveTo(-1.52, 0.32, -1.25, 0.34);
-    body.lineTo(-0.85, 0.37);
-    body.lineTo(-0.42, 0.64);
-    body.lineTo(0.22, 0.64);
-    body.lineTo(0.72, 0.32);
-    body.lineTo(1.32, 0.22);
-    body.quadraticCurveTo(1.58, 0.16, 1.54, -0.06);
-    body.lineTo(1.46, -0.3);
-    body.closePath();
-    const g = ctx.createLinearGradient(0, 0.64, 0, -0.3);
-    g.addColorStop(0, "#ffb15c");
-    g.addColorStop(0.45, ORANGE);
-    g.addColorStop(1, "#a84300");
-    ctx.fillStyle = g;
-    ctx.fill(body);
-    ctx.shadowBlur = 0;
-    ctx.strokeStyle = "rgba(40,15,0,0.7)";
-    ctx.lineWidth = 0.05;
-    ctx.stroke(body);
-
-    // Zierstreifen
-    ctx.strokeStyle = "rgba(255,240,220,0.85)";
-    ctx.lineWidth = 0.07;
-    ctx.beginPath();
-    ctx.moveTo(-1.35, 0.05);
-    ctx.lineTo(1.4, 0.02);
-    ctx.stroke();
-
-    // Fenster
-    ctx.beginPath();
-    ctx.moveTo(-0.72, 0.4);
-    ctx.lineTo(-0.38, 0.58);
-    ctx.lineTo(0.18, 0.58);
-    ctx.lineTo(0.58, 0.34);
-    ctx.closePath();
-    const wg = ctx.createLinearGradient(-0.5, 0.58, 0.4, 0.34);
-    wg.addColorStop(0, "#1b2238");
-    wg.addColorStop(0.5, "#5a7bb8");
-    wg.addColorStop(1, "#141a2c");
-    ctx.fillStyle = wg;
-    ctx.fill();
-
-    // Spoiler
-    ctx.fillStyle = "#2a1406";
-    ctx.fillRect(-1.6, 0.48, 0.45, 0.08);
-    ctx.fillRect(-1.42, 0.34, 0.06, 0.16);
-
-    // Radkästen
-    ctx.fillStyle = "#14090a";
-    for (const wx of [-CAR.wheelX, CAR.wheelX]) {
-      ctx.beginPath();
-      ctx.arc(wx, CAR.wheelY, CAR.wheelRadius + 0.07, 0, Math.PI, false);
-      ctx.fill();
-    }
-
-    // Räder
-    for (const wx of [-CAR.wheelX, CAR.wheelX]) {
-      ctx.save();
-      ctx.translate(wx, CAR.wheelY);
-      ctx.fillStyle = "#14151b";
-      ctx.beginPath();
-      ctx.arc(0, 0, CAR.wheelRadius, 0, Math.PI * 2);
-      ctx.fill();
-      if (car.flipReset) {
-        ctx.strokeStyle = "#c77dff";
-        ctx.lineWidth = 0.08;
-        ctx.stroke();
-      }
-      ctx.rotate(-car.wheelSpin * Math.sign(sx));
-      ctx.fillStyle = "#cfd5e0";
-      ctx.beginPath();
-      ctx.arc(0, 0, CAR.wheelRadius * 0.58, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "#5d6473";
-      ctx.lineWidth = 0.05;
-      for (let i = 0; i < 5; i++) {
-        const a = (i * 2 * Math.PI) / 5;
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.lineTo(Math.cos(a) * CAR.wheelRadius * 0.55, Math.sin(a) * CAR.wheelRadius * 0.55);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-
-    // Boost-Düse
-    if (car.boosting) {
-      const fl = 0.5 + this.rand() * 0.4;
-      const fg = ctx.createLinearGradient(-1.55, 0, -1.55 - fl, 0);
-      fg.addColorStop(0, "rgba(255,250,210,1)");
-      fg.addColorStop(1, "rgba(255,90,20,0)");
-      ctx.fillStyle = fg;
-      ctx.beginPath();
-      ctx.moveTo(-1.52, 0.2);
-      ctx.lineTo(-1.55 - fl, 0.05);
-      ctx.lineTo(-1.52, -0.1);
-      ctx.closePath();
-      ctx.fill();
-    }
+    drawCarStyle(ctx, this.carStyle, {
+      wheelSpin: car.wheelSpin,
+      boosting: car.boosting,
+      flipReset: car.flipReset,
+      mirror: Math.sign(sx),
+      dpr: this.dpr,
+      rand: this.rand,
+    });
     ctx.restore();
   }
 
@@ -818,6 +738,11 @@ export class Renderer {
     const sp = Math.hypot(car.vx, car.vy) * KMH;
     ctx.fillText(`Auto ${Math.round(sp)} km/h   ·   letzter Schuss ${Math.round(world.lastShotSpeed * KMH)} km/h`, 18, this.h - 82);
 
+    ctx.textAlign = "center";
+    ctx.fillStyle = "rgba(255,255,255,0.85)";
+    ctx.font = "700 13px system-ui, sans-serif";
+    ctx.fillText(`Auto-Stil: ${CAR_STYLE_NAMES[this.carStyle]}  (V wechselt)`, cx, 72);
+
     ctx.textAlign = "right";
     ctx.fillStyle = "rgba(255,255,255,0.35)";
     ctx.font = "600 11px system-ui, sans-serif";
@@ -829,7 +754,7 @@ export class Renderer {
       ctx.fillStyle = "rgba(255,255,255,0.6)";
       ctx.font = "600 13px system-ui, sans-serif";
       ctx.fillText(
-        "WASD fahren / kippen  ·  Leertaste springen (2× = Flip in WASD-Richtung)  ·  Shift boosten  ·  B Ball holen  ·  R Neustart  ·  Z Zoom  ·  P Tuning  ·  H Hilfe",
+        "WASD fahren / kippen  ·  Leertaste springen (2× = Flip in WASD-Richtung)  ·  Shift boosten  ·  B Ball holen  ·  V Auto-Stil  ·  R Neustart  ·  Z Zoom  ·  P Tuning  ·  H Hilfe",
         cx,
         this.h - 12,
       );

@@ -44,6 +44,7 @@ function frame(now: number): void {
   if (keyboard.takePressed("KeyP")) panel.toggle();
   if (keyboard.takePressed("KeyH")) showHelp = !showHelp;
   if (keyboard.takePressed("KeyZ")) renderer.toggleZoom();
+  if (keyboard.takePressed("KeyV")) renderer.nextCarStyle();
   if (keyboard.takePressed("Escape")) paused = !paused;
   if (keyboard.takePressed("KeyR")) {
     resetWorld(world);
