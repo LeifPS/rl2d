@@ -5,10 +5,11 @@
 export const ARENA = {
   halfWidth: 32, // Feld von x = -32 bis +32
   height: 26, // Boden y = 0, Decke y = 26
-  cornerRadius: 7, // obere Ecken
-  goalHeight: 9,
+  cornerRadius: 7, // alle vier Ecken der Arena
+  goalBottom: 8.5, // Tor sitzt mittig in der Seitenwand
+  goalTop: 17.5,
   goalDepth: 6,
-  goalCornerRadius: 4,
+  goalCornerRadius: 3,
 } as const;
 
 const BIG = 1000;
@@ -41,25 +42,31 @@ function sdCorner(px: number, py: number, cx: number, cy: number, sx: number, sy
   return Math.min(arc, distSeg(u, v, 0, r, r, r), distSeg(u, v, r, 0, r, r));
 }
 
-const { halfWidth: W, height: H, cornerRadius: R, goalHeight: GH, goalDepth: GD, goalCornerRadius: GR } = ARENA;
+const { halfWidth: W, height: H, cornerRadius: R, goalBottom: G0, goalTop: G1, goalDepth: GD, goalCornerRadius: GR } = ARENA;
 const BACK = W + GD;
 
 /** Abstand zur nächsten Wand. Positiv im Spielraum, negativ in einer Wand. */
 export function arenaDistance(x: number, y: number): number {
   let d = sdBox(x, y, -BIG, -BIG, BIG, 0); // Boden
   d = Math.min(d, sdBox(x, y, -BIG, H, BIG, BIG)); // Decke
-  d = Math.min(d, sdBox(x, y, -BIG, GH, -W, BIG)); // linke Wand über dem Tor + Tordach
-  d = Math.min(d, sdBox(x, y, W, GH, BIG, BIG)); // rechte Wand
-  d = Math.min(d, sdBox(x, y, -BIG, -BIG, -BACK, BIG)); // Rückwand linkes Tor
-  d = Math.min(d, sdBox(x, y, BACK, -BIG, BIG, BIG)); // Rückwand rechtes Tor
-  // runde obere Ecken der Arena
+  // Seitenwände unter und über dem Tor (bilden auch Torboden und Tordach)
+  d = Math.min(d, sdBox(x, y, -BIG, -BIG, -W, G0));
+  d = Math.min(d, sdBox(x, y, -BIG, G1, -W, BIG));
+  d = Math.min(d, sdBox(x, y, W, -BIG, BIG, G0));
+  d = Math.min(d, sdBox(x, y, W, G1, BIG, BIG));
+  // Rückwände der Tore
+  d = Math.min(d, sdBox(x, y, -BIG, -BIG, -BACK, BIG));
+  d = Math.min(d, sdBox(x, y, BACK, -BIG, BIG, BIG));
+  // runde Ecken der Arena
   d = Math.min(d, sdCorner(x, y, -W + R, H - R, -1, 1, R));
   d = Math.min(d, sdCorner(x, y, W - R, H - R, 1, 1, R));
+  d = Math.min(d, sdCorner(x, y, -W + R, R, -1, -1, R));
+  d = Math.min(d, sdCorner(x, y, W - R, R, 1, -1, R));
   // runde Ecken hinten im Tor
-  d = Math.min(d, sdCorner(x, y, -BACK + GR, GH - GR, -1, 1, GR));
-  d = Math.min(d, sdCorner(x, y, -BACK + GR, GR, -1, -1, GR));
-  d = Math.min(d, sdCorner(x, y, BACK - GR, GH - GR, 1, 1, GR));
-  d = Math.min(d, sdCorner(x, y, BACK - GR, GR, 1, -1, GR));
+  d = Math.min(d, sdCorner(x, y, -BACK + GR, G1 - GR, -1, 1, GR));
+  d = Math.min(d, sdCorner(x, y, -BACK + GR, G0 + GR, -1, -1, GR));
+  d = Math.min(d, sdCorner(x, y, BACK - GR, G1 - GR, 1, 1, GR));
+  d = Math.min(d, sdCorner(x, y, BACK - GR, G0 + GR, 1, -1, GR));
   return d;
 }
 
@@ -82,20 +89,26 @@ export type OutlineCmd =
 export function arenaOutline(): OutlineCmd[] {
   const P = Math.PI;
   return [
-    { t: "M", x: -BACK + GR, y: 0 },
-    { t: "L", x: BACK - GR, y: 0 },
-    { t: "A", cx: BACK - GR, cy: GR, r: GR, a0: -P / 2, a1: 0 },
-    { t: "L", x: BACK, y: GH - GR },
-    { t: "A", cx: BACK - GR, cy: GH - GR, r: GR, a0: 0, a1: P / 2 },
-    { t: "L", x: W, y: GH },
+    { t: "M", x: -W + R, y: 0 },
+    { t: "L", x: W - R, y: 0 },
+    { t: "A", cx: W - R, cy: R, r: R, a0: -P / 2, a1: 0 },
+    { t: "L", x: W, y: G0 },
+    { t: "L", x: BACK - GR, y: G0 },
+    { t: "A", cx: BACK - GR, cy: G0 + GR, r: GR, a0: -P / 2, a1: 0 },
+    { t: "L", x: BACK, y: G1 - GR },
+    { t: "A", cx: BACK - GR, cy: G1 - GR, r: GR, a0: 0, a1: P / 2 },
+    { t: "L", x: W, y: G1 },
     { t: "L", x: W, y: H - R },
     { t: "A", cx: W - R, cy: H - R, r: R, a0: 0, a1: P / 2 },
     { t: "L", x: -W + R, y: H },
     { t: "A", cx: -W + R, cy: H - R, r: R, a0: P / 2, a1: P },
-    { t: "L", x: -W, y: GH },
-    { t: "L", x: -BACK + GR, y: GH },
-    { t: "A", cx: -BACK + GR, cy: GH - GR, r: GR, a0: P / 2, a1: P },
-    { t: "L", x: -BACK, y: GR },
-    { t: "A", cx: -BACK + GR, cy: GR, r: GR, a0: P, a1: (3 * P) / 2 },
+    { t: "L", x: -W, y: G1 },
+    { t: "L", x: -BACK + GR, y: G1 },
+    { t: "A", cx: -BACK + GR, cy: G1 - GR, r: GR, a0: P / 2, a1: P },
+    { t: "L", x: -BACK, y: G0 + GR },
+    { t: "A", cx: -BACK + GR, cy: G0 + GR, r: GR, a0: P, a1: (3 * P) / 2 },
+    { t: "L", x: -W, y: G0 },
+    { t: "L", x: -W, y: R },
+    { t: "A", cx: -W + R, cy: R, r: R, a0: P, a1: (3 * P) / 2 },
   ];
 }

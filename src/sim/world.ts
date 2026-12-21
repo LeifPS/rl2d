@@ -64,6 +64,8 @@ export interface Car {
   restNx: number;
   restNy: number;
   turnAnim: number;
+  /** Läuft nach einer Landung auf dem Dach: Grafik klappt das Auto auf die Räder */
+  landFlip: number;
   wheelSpin: number;
   prevJump: boolean;
   prevInX: number;
@@ -129,6 +131,7 @@ export function createCar(x: number, dir: 1 | -1): Car {
     restNx: 0,
     restNy: 1,
     turnAnim: 0,
+    landFlip: 0,
     wheelSpin: 0,
     prevJump: false,
     prevInX: 0,
@@ -234,6 +237,7 @@ function stepCar(world: World, car: Car, input: Input): void {
 
   if (car.groundIgnore > 0) car.groundIgnore -= DT;
   if (car.turnAnim > 0) car.turnAnim = Math.max(0, car.turnAnim - DT);
+  if (car.landFlip > 0) car.landFlip = Math.max(0, car.landFlip - DT);
 
   const contacts = car.groundIgnore > 0 ? [] : wheelContacts(car);
   const wasGrounded = car.grounded;
@@ -368,6 +372,12 @@ function stepCar(world: World, car: Car, input: Input): void {
 
     car.vy -= g * DT;
 
+    // Schwung in der Luft mit WASD ändern, auch ohne Boost
+    if (hasInput) {
+      car.vx += ix * t.airAccel * DT;
+      car.vy += iy * t.airAccel * DT;
+    }
+
     if (canBoost) {
       const fx = car.dir * Math.cos(car.a);
       const fy = car.dir * Math.sin(car.a);
@@ -440,10 +450,65 @@ function stepCar(world: World, car: Car, input: Input): void {
 
   if (snapVt !== null) snapToSurface(car, snapVt);
   collideCarArena(world, car);
+  if (!car.grounded && car.groundIgnore <= 0) tryLand(world, car);
 
   car.prevJump = input.jump;
   car.prevInX = ix;
   car.prevInY = iy;
+}
+
+const LAND_POINTS: Array<[number, number, number]> = [
+  [-CAR.wheelX, CAR.wheelY, CAR.wheelRadius],
+  [CAR.wheelX, CAR.wheelY, CAR.wheelRadius],
+  [-CAR.halfLength, 0.1, 0.2],
+  [CAR.halfLength, 0.1, 0.2],
+  [-0.6, CAR.bodyTop, 0.1],
+  [0.4, CAR.bodyTop, 0.1],
+];
+
+/**
+ * Sobald das Auto in der Luft eine Fläche berührt, landet es immer auf den Rädern,
+ * egal wie es gedreht ist (nie auf dem Dach oder der Seite).
+ */
+function tryLand(world: World, car: Car): void {
+  const t = world.tuning;
+  let gap = Infinity;
+  for (const [lx, ly, r] of LAND_POINTS) {
+    const o = rot(car.a, lx, ly);
+    gap = Math.min(gap, arenaDistance(car.x + o.x, car.y + o.y) - r);
+  }
+  if (gap > 0.08) return;
+
+  const dc = arenaDistance(car.x, car.y);
+  const n = arenaNormal(car.x, car.y);
+  const vn = car.vx * n.x + car.vy * n.y;
+  // Hält die Fläche das Auto (Boden, Wand)? An der Decke nur, wenn man hineinfliegt.
+  const holds = n.y >= -t.stickIdle;
+  if (holds ? vn > 3 : vn > -1) return;
+
+  const targetA = Math.atan2(-n.x, n.y);
+  const tx = Math.cos(targetA);
+  const ty = Math.sin(targetA);
+  const vt = car.vx * tx + car.vy * ty;
+  const fx = car.dir * Math.cos(car.a);
+  const fy = car.dir * Math.sin(car.a);
+  // Fahrtrichtung: nach Bewegung, sonst nach der Nase
+  const ref = Math.abs(vt) > 3 ? vt : fx * tx + fy * ty;
+  const upDot = -Math.sin(car.a) * n.x + Math.cos(car.a) * n.y;
+
+  car.a = targetA;
+  car.dir = ref >= 0 ? 1 : -1;
+  car.w = 0;
+  car.flipping = 0;
+  if (upDot < 0) car.landFlip = 0.12;
+  if (vn < 0) {
+    car.vx -= vn * n.x;
+    car.vy -= vn * n.y;
+  }
+  car.x += n.x * (RIDE_HEIGHT - dc);
+  car.y += n.y * (RIDE_HEIGHT - dc);
+  car.grounded = true;
+  car.restTimer = 0;
 }
 
 /**
@@ -453,6 +518,9 @@ function stepCar(world: World, car: Car, input: Input): void {
 function snapToSurface(car: Car, vt: number): void {
   const reach = CAR.wheelRadius + 0.5;
   const pts: Array<{ x: number; y: number }> = [];
+  const along: number[] = [];
+  const ax = Math.cos(car.a);
+  const ay = Math.sin(car.a);
   for (const sx of [-1, 1]) {
     const r = rot(car.a, sx * CAR.wheelX, CAR.wheelY);
     const px = car.x + r.x;
@@ -460,8 +528,11 @@ function snapToSurface(car: Car, vt: number): void {
     const d = arenaDistance(px, py);
     if (d > reach) return;
     const n = arenaNormal(px, py);
+    along.push(n.x * ax + n.y * ay);
     pts.push({ x: px + n.x * (CAR.wheelRadius - d), y: py + n.y * (CAR.wheelRadius - d) });
   }
+  // Über eine Kante (z. B. Torrand) nicht herumziehen: dort hebt das Auto ab
+  if (along[1] - along[0] > 0.25) return;
   const [back, front] = pts;
   const newA = Math.atan2(front.y - back.y, front.x - back.x);
   const dA = wrapAngle(newA - car.a);
@@ -634,7 +705,7 @@ function collideCarBall(world: World, car: Car, ball: Ball): void {
   let nlx = lx - qx;
   let nly = ly - qy;
   let dist = Math.hypot(nlx, nly);
-  if (dist >= R + cr) {
+  if (dist >= R + cr + 0.08) {
     car.touchingBall = false;
     return;
   }
@@ -668,7 +739,7 @@ function collideCarBall(world: World, car: Car, ball: Ball): void {
   const firstTouch = !car.touchingBall;
   car.touchingBall = true;
 
-  if (vrn < 0) {
+  if (vrn < 0 && pen > -0.02) {
     const rn = cpl.x * ny - cpl.y * nx;
     const K = 1 / mb + 1 / mc + (rn * rn) / I;
     const j = (-(1 + t.hitRestitution) * vrn) / K;
@@ -683,6 +754,19 @@ function collideCarBall(world: World, car: Car, ball: Ball): void {
     const tvy = nx;
     const vt = (ball.vx - vcx) * tvx + (ball.vy - vcy) * tvy;
     ball.w += (-vt * 0.15) / R;
+  }
+
+  // Leicht klebrig: Ball wird zum Auto gezogen und gleicht sich dessen Bewegung an,
+  // damit man ihn tragen und in der Luft dribbeln kann
+  if (vrn < 4) {
+    ball.vx -= nx * t.ballStickPull * DT;
+    ball.vy -= ny * t.ballStickPull * DT;
+    const k = Math.min(1, t.ballStickFriction * 20 * DT);
+    const tvx = -ny;
+    const tvy = nx;
+    const vt = (ball.vx - vcx) * tvx + (ball.vy - vcy) * tvy;
+    ball.vx -= tvx * vt * k;
+    ball.vy -= tvy * vt * k;
   }
 
   // Extra-Schuss bei neuem Kontakt: macht Schüsse kräftig und berechenbar
@@ -702,13 +786,15 @@ function collideCarBall(world: World, car: Car, ball: Ball): void {
 
   // Trennen: der leichte Ball bewegt sich mehr
   const share = mc / (mb + mc);
-  ball.x += nx * pen * share;
-  ball.y += ny * pen * share;
-  car.x -= nx * pen * (1 - share);
-  car.y -= ny * pen * (1 - share);
+  if (pen > 0) {
+    ball.x += nx * pen * share;
+    ball.y += ny * pen * share;
+    car.x -= nx * pen * (1 - share);
+    car.y -= ny * pen * (1 - share);
+  }
 
   // Flip Reset: Ball berührt die Unterseite (Räder) in der Luft
-  if (!car.grounded && nly < -0.7 && !car.flipReset) {
+  if (!car.grounded && pen > -0.02 && nly < -0.7 && !car.flipReset) {
     car.flipReset = true;
     world.events.push({ type: "flipReset", x: car.x, y: car.y });
   }
@@ -733,7 +819,7 @@ export function step(world: World, input: Input): void {
 
   const b = world.ball;
   const R = world.tuning.ballRadius;
-  if (Math.abs(b.x) > ARENA.halfWidth + R && b.y < ARENA.goalHeight) {
+  if (Math.abs(b.x) > ARENA.halfWidth + R) {
     const side: -1 | 1 = b.x < 0 ? -1 : 1;
     world.goals[side < 0 ? 0 : 1]++;
     world.events.push({ type: "goal", side, x: b.x, y: b.y, speed: Math.hypot(b.vx, b.vy) });

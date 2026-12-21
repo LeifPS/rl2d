@@ -32,9 +32,10 @@ export const DEFAULT_TUNING = {
   // Luftsteuerung
   airTurnRate: 5.5,
   airTurnResponse: 9,
+  airAccel: 10,
 
   // Ball
-  ballRadius: 2.3,
+  ballRadius: 1.75,
   ballRestitution: 0.6,
   ballFriction: 0.3,
   ballDrag: 0.03,
@@ -43,10 +44,12 @@ export const DEFAULT_TUNING = {
   // Treffer Auto gegen Ball
   carMass: 180,
   ballMass: 30,
-  hitRestitution: 0.6,
-  hitBoostLow: 0.65,
-  hitBoostHigh: 0.3,
+  hitRestitution: 0.15,
+  hitBoostLow: 0,
+  hitBoostHigh: 0,
   hitVerticalScale: 0.5,
+  ballStickPull: 8,
+  ballStickFriction: 0.25,
 };
 
 export type Tuning = typeof DEFAULT_TUNING;
@@ -82,6 +85,7 @@ export const TUNING_META: TuningMeta[] = [
   { group: "Sprung", key: "flipDuration", label: "Flip-Drehdauer", min: 0.2, max: 1.5, step: 0.01 },
   { group: "Luft", key: "airTurnRate", label: "Max. Drehgeschw.", min: 1, max: 15, step: 0.1 },
   { group: "Luft", key: "airTurnResponse", label: "Drehreaktion", min: 1, max: 30, step: 0.5 },
+  { group: "Luft", key: "airAccel", label: "Schwung ändern (WASD)", min: 0, max: 40, step: 0.5 },
   { group: "Ball", key: "ballRadius", label: "Ballradius", min: 1, max: 4, step: 0.05 },
   { group: "Ball", key: "ballRestitution", label: "Sprungkraft Ball", min: 0, max: 1, step: 0.01 },
   { group: "Ball", key: "ballFriction", label: "Reibung Ball", min: 0, max: 1, step: 0.01 },
@@ -91,4 +95,6 @@ export const TUNING_META: TuningMeta[] = [
   { group: "Treffer", key: "hitBoostLow", label: "Extra-Schuss langsam", min: 0, max: 1.5, step: 0.01 },
   { group: "Treffer", key: "hitBoostHigh", label: "Extra-Schuss schnell", min: 0, max: 1.5, step: 0.01 },
   { group: "Treffer", key: "hitVerticalScale", label: "Vertikalanteil Extra", min: 0, max: 1, step: 0.01 },
+  { group: "Treffer", key: "ballStickPull", label: "Klebrigkeit (Zug)", min: 0, max: 30, step: 0.5 },
+  { group: "Treffer", key: "ballStickFriction", label: "Klebrigkeit (Reibung)", min: 0, max: 1, step: 0.01 },
 ];

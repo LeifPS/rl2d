@@ -295,24 +295,27 @@ export class Renderer {
     ctx.restore();
 
     // Netze in den Toren
+    const G0 = ARENA.goalBottom;
+    const G1 = ARENA.goalTop;
+    const GH = G1 - G0;
     for (const side of [-1, 1]) {
       ctx.save();
       ctx.beginPath();
       const x0 = side < 0 ? -BACK : W;
-      ctx.rect(x0, 0, ARENA.goalDepth, ARENA.goalHeight);
+      ctx.rect(x0, G0, ARENA.goalDepth, GH);
       ctx.clip();
       this.outlinePath(ctx);
       ctx.clip();
       ctx.fillStyle = side < 0 ? "rgba(255,138,31,0.16)" : "rgba(47,141,255,0.16)";
-      ctx.fillRect(x0, 0, ARENA.goalDepth, ARENA.goalHeight);
+      ctx.fillRect(x0, G0, ARENA.goalDepth, GH);
       ctx.strokeStyle = side < 0 ? "rgba(255,180,110,0.35)" : "rgba(130,190,255,0.35)";
       ctx.lineWidth = 0.06;
-      for (let k = -12; k < 20; k++) {
+      for (let k = -14; k < 22; k++) {
         ctx.beginPath();
-        ctx.moveTo(x0 + k * 0.8, 0);
-        ctx.lineTo(x0 + k * 0.8 + ARENA.goalHeight, ARENA.goalHeight);
-        ctx.moveTo(x0 + k * 0.8, 0);
-        ctx.lineTo(x0 + k * 0.8 - ARENA.goalHeight, ARENA.goalHeight);
+        ctx.moveTo(x0 + k * 0.8, G0);
+        ctx.lineTo(x0 + k * 0.8 + GH, G1);
+        ctx.moveTo(x0 + k * 0.8, G0);
+        ctx.lineTo(x0 + k * 0.8 - GH, G1);
         ctx.stroke();
       }
       ctx.restore();
@@ -340,21 +343,23 @@ export class Renderer {
     ctx.stroke();
     ctx.shadowBlur = 0;
 
-    // Torpfosten
+    // Torrahmen: Latte, unterer Rand und Torlinie
     for (const side of [-1, 1]) {
       ctx.strokeStyle = side < 0 ? ORANGE : BLUE;
       ctx.lineWidth = 0.35;
       ctx.shadowColor = side < 0 ? ORANGE : BLUE;
       ctx.shadowBlur = 20 * this.dpr;
-      ctx.beginPath();
-      ctx.moveTo(side * W, ARENA.goalHeight);
-      ctx.lineTo(side * (W + ARENA.goalDepth - ARENA.goalCornerRadius), ARENA.goalHeight);
-      ctx.stroke();
+      for (const gy of [G0, G1]) {
+        ctx.beginPath();
+        ctx.moveTo(side * W, gy);
+        ctx.lineTo(side * (W + ARENA.goalDepth - ARENA.goalCornerRadius), gy);
+        ctx.stroke();
+      }
       ctx.globalAlpha = 0.35;
       ctx.lineWidth = 0.12;
       ctx.beginPath();
-      ctx.moveTo(side * W, ARENA.goalHeight);
-      ctx.lineTo(side * W, 0);
+      ctx.moveTo(side * W, G0);
+      ctx.lineTo(side * W, G1);
       ctx.stroke();
       ctx.globalAlpha = 1;
     }
@@ -596,7 +601,9 @@ export class Renderer {
     ctx.save();
     ctx.translate(p.x, p.y);
     ctx.rotate(p.a);
-    ctx.scale(sx, 1);
+    // Nach Landung auf dem Dach klappt das Auto kurz auf die Räder
+    const sy = car.landFlip > 0 ? Math.max(0.08, Math.abs(1 - (2 * car.landFlip) / 0.12)) * (car.landFlip > 0.06 ? -1 : 1) : 1;
+    ctx.scale(sx, sy);
 
     // Flip-Reset-Leuchten
     if (car.flipReset) {

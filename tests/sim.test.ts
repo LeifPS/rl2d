@@ -16,9 +16,12 @@ describe("Arena", () => {
   it("misst Abstände zu Boden, Decke und Torlatte", () => {
     expect(arenaDistance(0, 5)).toBeCloseTo(5);
     expect(arenaDistance(0, ARENA.height - 2)).toBeCloseTo(2);
-    // Torlatte (Ecke bei x = halfWidth, y = goalHeight): Abstand ist rund
-    const d = arenaDistance(ARENA.halfWidth - 3, ARENA.goalHeight - 4);
+    // Torlatte (Ecke bei x = halfWidth, y = goalTop): Abstand ist rund
+    const d = arenaDistance(ARENA.halfWidth - 3, ARENA.goalTop - 4);
     expect(d).toBeCloseTo(5, 1);
+    // Tor liegt mittig in der Wand
+    expect(arenaDistance(ARENA.halfWidth + 3, (ARENA.goalTop + ARENA.goalBottom) / 2)).toBeGreaterThan(2);
+    expect(arenaDistance(ARENA.halfWidth + 3, 2)).toBeLessThan(0);
   });
 });
 
@@ -34,9 +37,9 @@ describe("Auto", () => {
   it("beschleunigt auf Höchstgeschwindigkeit ohne Boost", () => {
     const w = createWorld();
     w.ball.x = 1000; // Ball aus dem Weg
-    w.car.x = -40; // im linken Tor starten, damit die Strecke reicht
-    run(w, RIGHT, 1.6);
-    expect(w.car.vx).toBeGreaterThan(w.tuning.maxDriveSpeed * 0.9);
+    w.car.x = -24;
+    run(w, RIGHT, 1.3);
+    expect(w.car.vx).toBeGreaterThan(w.tuning.maxDriveSpeed * 0.85);
     expect(w.car.vx).toBeLessThanOrEqual(w.tuning.maxDriveSpeed + 0.01);
   });
 
@@ -87,7 +90,7 @@ describe("Auto", () => {
     expect(w.car.boost).toBeGreaterThan(99);
   });
 
-  it("fährt mit Grip die Torrückwand hoch", () => {
+  it("fährt mit Grip die Seitenwand hoch", () => {
     const w = createWorld();
     w.ball.x = -1000;
     w.car.x = 20;
@@ -128,19 +131,56 @@ describe("Auto", () => {
   });
 });
 
+describe("Landen und Luftsteuerung", () => {
+  it("landet auf dem Dach fallend trotzdem auf den Rädern", () => {
+    const w = createWorld();
+    w.ball.x = 1000;
+    w.car.grounded = false;
+    w.car.y = 4;
+    w.car.a = Math.PI;
+    run(w, NO_INPUT, 1.5);
+    expect(w.car.grounded).toBe(true);
+    expect(Math.cos(w.car.a)).toBeGreaterThan(0.95);
+    expect(w.car.y).toBeCloseTo(0.75, 1);
+  });
+
+  it("ändert in der Luft mit WASD den Schwung ohne Boost", () => {
+    const a = createWorld();
+    const b = createWorld();
+    for (const w of [a, b]) {
+      w.ball.x = 1000;
+      step(w, { ...NO_INPUT, jump: true });
+    }
+    run(a, { ...NO_INPUT, jump: true }, 0.5);
+    run(b, { x: -1, y: 0, jump: true, boost: false }, 0.5);
+    expect(a.car.x - b.car.x).toBeGreaterThan(0.8);
+  });
+});
+
 describe("Ball", () => {
-  it("wird beim Anfahren kräftig geschossen", () => {
+  it("prallt kaum ab: Ball fliegt etwa mit Autogeschwindigkeit weg", () => {
     const w = createWorld();
     w.ball.x = 0;
     w.ball.y = w.tuning.ballRadius;
     run(w, { ...RIGHT, boost: true }, 2);
-    expect(w.lastShotSpeed).toBeGreaterThan(30);
+    expect(w.lastShotSpeed).toBeGreaterThan(10);
+    expect(w.lastShotSpeed).toBeLessThan(w.tuning.maxCarSpeed * 1.4);
+  });
+
+  it("bleibt auf dem Dach des Autos liegen (Dribbeln)", () => {
+    const w = createWorld();
+    w.car.x = 0;
+    w.ball.x = 0;
+    w.ball.y = 0.75 + 0.55 + w.tuning.ballRadius + 0.5;
+    run(w, NO_INPUT, 2);
+    expect(Math.abs(w.ball.x - w.car.x)).toBeLessThan(1.5);
+    expect(w.ball.y).toBeGreaterThan(2.5);
   });
 
   it("zählt ein Tor", () => {
     const w = createWorld();
     w.ball.x = ARENA.halfWidth - 1;
-    w.ball.y = 4;
+    w.ball.y = 13;
     w.ball.vx = 30;
     w.car.x = -1000;
     let goal = false;
