@@ -17,7 +17,7 @@ export const DEFAULT_TUNING = {
   stickThrottle: 1.5,
 
   // Boost
-  boostAccel: 34,
+  boostAccel: 20,
   boostUsePerSec: 33.3,
   boostRechargePerSec: 40,
 
