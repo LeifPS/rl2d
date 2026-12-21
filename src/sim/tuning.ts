@@ -2,45 +2,49 @@
 // Die Werte lassen sich im Spiel mit P live ändern (Tuning-Panel).
 
 export const DEFAULT_TUNING = {
-  gravity: 16,
+  gravity: 10,
+  /** Schwerkraft nur für den Ball (in der Aufnahme schwebt der Ball deutlich) */
+  ballGravity: 8.5,
 
   // Fahren
-  maxDriveSpeed: 35,
-  maxCarSpeed: 57.5,
-  throttleAccel: 80,
-  brakeDecel: 90,
-  coastDecel: 15,
-  turnaroundSpeed: 5,
+  maxDriveSpeed: 18,
+  maxCarSpeed: 27,
+  throttleAccel: 45,
+  brakeDecel: 60,
+  coastDecel: 9,
+  turnaroundSpeed: 3,
 
   // Haftung an Boden, Wand und Decke (Vielfaches der Schwerkraft)
   stickIdle: 0.2,
   stickThrottle: 1.1,
-  wallMinSpeed: 12,
+  wallMinSpeed: 7,
 
   // Boost
-  boostAccel: 20,
-  boostUsePerSec: 33.3,
+  boostAccel: 22,
+  boostUsePerSec: 35,
   boostRechargePerSec: 40,
+  /** Boost beim Anstoß (in der Aufnahme 56) */
+  kickoffBoost: 56,
 
   // Sprung und Flip
-  jumpImpulse: 7.3,
-  jumpHoldAccel: 36,
+  jumpImpulse: 6.5,
+  jumpHoldAccel: 18,
   jumpHoldTime: 0.2,
-  flipImpulse: 13,
+  flipImpulse: 10,
   flipWindow: 1.25,
   flipDuration: 0.55,
 
   // Luftsteuerung
   airTurnRate: 5.5,
   airTurnResponse: 9,
-  airAccel: 10,
+  airAccel: 6,
 
   // Ball
-  ballRadius: 1.75,
+  ballRadius: 1.8,
   ballRestitution: 0.6,
   ballFriction: 0.3,
   ballDrag: 0.03,
-  ballMaxSpeed: 150,
+  ballMaxSpeed: 70,
 
   // Treffer Auto gegen Ball
   carMass: 180,
@@ -66,9 +70,10 @@ export interface TuningMeta {
 }
 
 export const TUNING_META: TuningMeta[] = [
-  { group: "Allgemein", key: "gravity", label: "Schwerkraft", min: 4, max: 40, step: 0.5 },
-  { group: "Fahren", key: "maxDriveSpeed", label: "Höchstgeschw. ohne Boost", min: 15, max: 60, step: 0.5 },
-  { group: "Fahren", key: "maxCarSpeed", label: "Höchstgeschw. mit Boost", min: 30, max: 90, step: 0.5 },
+  { group: "Allgemein", key: "gravity", label: "Schwerkraft Auto", min: 2, max: 40, step: 0.5 },
+  { group: "Allgemein", key: "ballGravity", label: "Schwerkraft Ball", min: 2, max: 40, step: 0.5 },
+  { group: "Fahren", key: "maxDriveSpeed", label: "Höchstgeschw. ohne Boost", min: 8, max: 60, step: 0.5 },
+  { group: "Fahren", key: "maxCarSpeed", label: "Höchstgeschw. mit Boost", min: 12, max: 90, step: 0.5 },
   { group: "Fahren", key: "throttleAccel", label: "Beschleunigung", min: 10, max: 200, step: 1 },
   { group: "Fahren", key: "brakeDecel", label: "Bremsen", min: 20, max: 200, step: 1 },
   { group: "Fahren", key: "coastDecel", label: "Ausrollen", min: 0, max: 40, step: 0.5 },
@@ -79,6 +84,7 @@ export const TUNING_META: TuningMeta[] = [
   { group: "Boost", key: "boostAccel", label: "Boost-Schub", min: 5, max: 80, step: 0.5 },
   { group: "Boost", key: "boostUsePerSec", label: "Verbrauch pro s", min: 5, max: 100, step: 0.5 },
   { group: "Boost", key: "boostRechargePerSec", label: "Aufladen pro s", min: 5, max: 200, step: 1 },
+  { group: "Boost", key: "kickoffBoost", label: "Boost beim Anstoß", min: 0, max: 100, step: 1 },
   { group: "Sprung", key: "jumpImpulse", label: "Sprungkraft", min: 2, max: 20, step: 0.1 },
   { group: "Sprung", key: "jumpHoldAccel", label: "Halten-Kraft", min: 0, max: 80, step: 1 },
   { group: "Sprung", key: "jumpHoldTime", label: "Halten-Dauer", min: 0, max: 0.6, step: 0.01 },

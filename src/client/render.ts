@@ -1,5 +1,5 @@
 import { ARENA, arenaOutline } from "../sim/arena";
-import { type SimEvent, type World } from "../sim/world";
+import { type Car, type SimEvent, type World } from "../sim/world";
 import { CAR_STYLES, CAR_STYLE_NAMES, drawCarStyle, type CarStyle } from "./cars";
 
 export interface Pose {
@@ -12,11 +12,14 @@ export interface HudInfo {
   fps: number;
   showHelp: boolean;
   paused: boolean;
+  modeLabel: string;
 }
 
 export interface RenderState {
-  car: Pose;
+  cars: Pose[];
   ball: Pose;
+  /** Index des eigenen Autos (Kamera, HUD) */
+  local: number;
 }
 
 interface Particle {
@@ -52,7 +55,7 @@ interface Popup {
 const ORANGE = "#ff8a1f";
 const BLUE = "#2f8dff";
 const BACK = ARENA.halfWidth + ARENA.goalDepth;
-const KMH = 1.44; // 1 Einheit/s ≈ 0,4 m/s
+const KMH = 2.4; // Anzeige wie in der Aufnahme: harte Schüsse 60 bis 80 km/h
 const HUD_TOP = 64;
 const HUD_BOTTOM = 70;
 // Vorgezeichnete Szene: Weltbereich und Pixel pro Einheit
@@ -143,19 +146,20 @@ export class Renderer {
 
   /** Kamera folgt Auto und Ball und zoomt heraus, wenn beide weit auseinander sind. */
   private updateCamera(rs: RenderState, dt: number): void {
+    const me = rs.cars[rs.local] ?? rs.ball;
     const availH = this.h - HUD_TOP - HUD_BOTTOM;
     const fullW = BACK * 2 + 3;
     const fullH = ARENA.height + 4;
     const minScale = Math.min(this.w / fullW, availH / fullH);
     const aspect = this.w / availH;
     const needW = Math.max(
-      this.zoomMode === "voll" ? fullW : 50,
-      Math.abs(rs.car.x - rs.ball.x) + 26,
-      (Math.abs(rs.car.y - rs.ball.y) + 16) * aspect,
+      this.zoomMode === "voll" ? fullW : 46,
+      Math.abs(me.x - rs.ball.x) + 26,
+      (Math.abs(me.y - rs.ball.y) + 16) * aspect,
     );
     const targetScale = Math.max(minScale, this.w / needW);
-    const tx = (rs.car.x + rs.ball.x) / 2;
-    const ty = (rs.car.y + rs.ball.y) / 2;
+    const tx = (me.x + rs.ball.x) / 2;
+    const ty = (me.y + rs.ball.y) / 2;
     const k = this.cam.init ? Math.min(1, dt * 4) : 1;
     this.cam.scale += (targetScale - this.cam.scale) * k;
     this.cam.x += (tx - this.cam.x) * k;
@@ -481,8 +485,9 @@ export class Renderer {
     const shy = (this.rand() - 0.5) * this.shake;
     this.worldTransform(ctx, shx, shy);
 
-    const car = world.car;
-    if (car.boosting) this.emitBoost(rs.car, car.dir);
+    world.cars.forEach((c, i) => {
+      if (c.boosting && rs.cars[i]) this.emitBoost(rs.cars[i], c.dir);
+    });
 
     // Partikel aktualisieren
     for (const p of this.particles) {
@@ -496,11 +501,11 @@ export class Renderer {
     for (const r of this.rings) r.life -= dt;
     this.rings = this.rings.filter((r) => r.life > 0);
 
-    const ballVisible = world.goalPause <= 0;
+    const ballVisible = world.phase !== "goal";
 
     // Schatten
     if (ballVisible) this.drawShadow(rs.ball.x, rs.ball.y, world.tuning.ballRadius);
-    this.drawShadow(rs.car.x, rs.car.y, 1.6);
+    for (const p of rs.cars) this.drawShadow(p.x, p.y, 1.6);
 
     // Partikel hinter den Objekten
     ctx.globalCompositeOperation = "lighter";
@@ -515,7 +520,11 @@ export class Renderer {
     ctx.globalCompositeOperation = "source-over";
 
     if (ballVisible) this.drawBall(rs.ball, world.tuning.ballRadius);
-    this.drawCar(world, rs.car);
+    // eigenes Auto zuletzt (liegt oben)
+    world.cars.forEach((c, i) => {
+      if (i !== rs.local && rs.cars[i]) this.drawCar(c, rs.cars[i]);
+    });
+    if (rs.cars[rs.local]) this.drawCar(world.cars[rs.local], rs.cars[rs.local]);
 
     for (const r of this.rings) {
       const k = 1 - r.life / r.max;
@@ -529,7 +538,7 @@ export class Renderer {
     ctx.globalAlpha = 1;
 
     this.screenTransform(ctx);
-    this.drawHud(world, info);
+    this.drawHud(world, info, rs.local);
   }
 
   private drawShadow(x: number, y: number, size: number): void {
@@ -610,9 +619,8 @@ export class Renderer {
     ctx.stroke();
   }
 
-  private drawCar(world: World, p: Pose): void {
+  private drawCar(car: Car, p: Pose): void {
     const ctx = this.ctx;
-    const car = world.car;
     let sx: number = car.dir;
     if (car.turnAnim > 0) {
       const k = 1 - car.turnAnim / 0.15;
@@ -626,6 +634,8 @@ export class Renderer {
     // Nach Landung auf dem Dach klappt das Auto kurz auf die Räder
     const sy = car.landFlip > 0 ? Math.max(0.08, Math.abs(1 - (2 * car.landFlip) / 0.12)) * (car.landFlip > 0.06 ? -1 : 1) : 1;
     ctx.scale(sx, sy);
+    // Team Blau: vorerst per Farbton gedreht (Kosmetik mit Teamfarben folgt)
+    if (car.team === 1) ctx.filter = "hue-rotate(190deg) saturate(1.2)";
     drawCarStyle(ctx, this.carStyle, {
       wheelSpin: car.wheelSpin,
       boosting: car.boosting,
@@ -634,6 +644,7 @@ export class Renderer {
       dpr: this.dpr,
       rand: this.rand,
     });
+    ctx.filter = "none";
     ctx.restore();
   }
 
@@ -650,9 +661,9 @@ export class Renderer {
     ctx.closePath();
   }
 
-  private drawHud(world: World, info: HudInfo): void {
+  private drawHud(world: World, info: HudInfo, local: number): void {
     const ctx = this.ctx;
-    const car = world.car;
+    const car = world.cars[local];
     const cx = this.w / 2;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
@@ -672,10 +683,45 @@ export class Renderer {
     ctx.fill();
     ctx.fillStyle = "#fff";
     ctx.font = "800 30px system-ui, sans-serif";
-    ctx.fillText(String(world.goals[1]), cx - bw - 70, y + bh / 2 + 1);
-    ctx.fillText(String(world.goals[0]), cx + 70 + bw, y + bh / 2 + 1);
-    ctx.font = "800 17px system-ui, sans-serif";
-    ctx.fillText("FREIES SPIEL", cx, y + bh / 2 + 1);
+    ctx.fillText(String(world.score[0]), cx - bw - 70, y + bh / 2 + 1);
+    ctx.fillText(String(world.score[1]), cx + 70 + bw, y + bh / 2 + 1);
+    if (world.config.mode === "freeplay") {
+      ctx.font = "800 17px system-ui, sans-serif";
+      ctx.fillText("FREIES SPIEL", cx, y + bh / 2 + 1);
+    } else {
+      ctx.font = "800 26px system-ui, sans-serif";
+      const secs = world.overtime ? world.clock : Math.ceil(world.clock);
+      const m = Math.floor(secs / 60);
+      const sec = Math.floor(secs % 60);
+      ctx.fillStyle = !world.overtime && world.clock <= 10 ? "#ff5d5d" : "#fff";
+      ctx.fillText(`${world.overtime ? "+" : ""}${m}:${String(sec).padStart(2, "0")}`, cx, y + bh / 2 + 1);
+      ctx.fillStyle = "#fff";
+    }
+    ctx.font = "700 12px system-ui, sans-serif";
+    ctx.fillStyle = "rgba(255,255,255,0.75)";
+    ctx.fillText(info.modeLabel + "  (M Modus · L Bot-Stufe)", cx, y + bh + 14);
+    ctx.fillStyle = "#fff";
+    // Countdown, Verlängerung, Spielende
+    let big = "";
+    let bigSub = "";
+    if (world.phase === "countdown") big = String(Math.ceil(world.phaseTime));
+        if (world.timeUp && world.phase === "play" && !world.overtime) bigSub = "Zeit abgelaufen – Ende, sobald der Ball den Boden berührt";
+    if (world.overtime && world.clock < 2) big = "VERLÄNGERUNG";
+    if (world.phase === "ended") {
+      big = world.winner === -1 ? "UNENTSCHIEDEN" : world.winner === car.team ? "SIEG!" : "NIEDERLAGE";
+      bigSub = "R für ein neues Spiel";
+    }
+    if (big) {
+      ctx.font = "900 64px system-ui, sans-serif";
+      ctx.lineWidth = 8;
+      ctx.strokeStyle = "rgba(0,0,0,0.5)";
+      ctx.strokeText(big, cx, this.h * 0.3);
+      ctx.fillText(big, cx, this.h * 0.3);
+    }
+    if (bigSub) {
+      ctx.font = "700 16px system-ui, sans-serif";
+      ctx.fillText(bigSub, cx, this.h * 0.3 + 48);
+    }
 
     // Boost-Anzeige
     const bx = this.w - 70;
@@ -741,7 +787,7 @@ export class Renderer {
     ctx.textAlign = "center";
     ctx.fillStyle = "rgba(255,255,255,0.85)";
     ctx.font = "700 13px system-ui, sans-serif";
-    ctx.fillText(`Auto-Stil: ${CAR_STYLE_NAMES[this.carStyle]}  (V wechselt)`, cx, 72);
+    ctx.fillText(`Auto-Stil: ${CAR_STYLE_NAMES[this.carStyle]}  (V wechselt)`, cx, 92);
 
     ctx.textAlign = "right";
     ctx.fillStyle = "rgba(255,255,255,0.35)";
@@ -754,7 +800,7 @@ export class Renderer {
       ctx.fillStyle = "rgba(255,255,255,0.6)";
       ctx.font = "600 13px system-ui, sans-serif";
       ctx.fillText(
-        "WASD fahren / kippen  ·  Leertaste springen (2× = Flip in WASD-Richtung)  ·  Shift boosten  ·  B Ball holen  ·  V Auto-Stil  ·  R Neustart  ·  Z Zoom  ·  P Tuning  ·  H Hilfe",
+        "WASD fahren / kippen  ·  Leertaste springen (2× = Flip in WASD-Richtung)  ·  Shift boosten  ·  B Ball holen  ·  M Modus  ·  L Bot-Stufe  ·  V Auto-Stil  ·  R Neustart  ·  Z Zoom  ·  P Tuning  ·  H Hilfe",
         cx,
         this.h - 12,
       );

@@ -33,7 +33,19 @@ export const CAR = {
 
 const RIDE_HEIGHT = -CAR.wheelY + CAR.wheelRadius; // Abstand Schwerpunkt zum Boden
 
+export type Team = 0 | 1; // 0 = Orange (verteidigt links), 1 = Blau (verteidigt rechts)
+
+export interface CarStats {
+  goals: number;
+  shots: number;
+  saves: number;
+  touches: number;
+}
+
 export interface Car {
+  id: number;
+  team: Team;
+  stats: CarStats;
   x: number;
   y: number;
   vx: number;
@@ -79,31 +91,75 @@ export interface Ball {
   vy: number;
   a: number;
   w: number;
+  /** Ball hat in diesem Schritt den Boden berührt */
+  onFloor: boolean;
 }
 
 export type SimEvent =
-  | { type: "goal"; side: -1 | 1; x: number; y: number; speed: number }
-  | { type: "hit"; x: number; y: number; speed: number }
+  | { type: "goal"; side: -1 | 1; team: Team; scorer: number; x: number; y: number; speed: number }
+  | { type: "hit"; car: number; x: number; y: number; speed: number }
+  | { type: "kickoff" }
+  | { type: "overtime" }
+  | { type: "end"; winner: Team | -1 }
   | { type: "jump"; x: number; y: number }
   | { type: "flip"; x: number; y: number; reset: boolean }
   | { type: "flipReset"; x: number; y: number }
   | { type: "turn"; x: number; y: number };
 
+export type GameMode = "freeplay" | "1v1" | "2v2";
+
+export interface MatchConfig {
+  mode: GameMode;
+  /** Spielzeit in Sekunden */
+  duration: number;
+}
+
+export type Phase = "countdown" | "play" | "goal" | "ended";
+
 export interface World {
   tick: number;
-  car: Car;
+  config: MatchConfig;
+  cars: Car[];
   ball: Ball;
-  /** Tore im linken (Index 0) und rechten (Index 1) Tor */
-  goals: [number, number];
-  /** Pause nach einem Tor, danach neuer Ball */
-  goalPause: number;
+  /** Tore von Orange (Index 0) und Blau (Index 1) */
+  score: [number, number];
+  phase: Phase;
+  /** Restzeit der Phase (Countdown, Torjubel) */
+  phaseTime: number;
+  /** Restliche Spielzeit, in der Verlängerung die gespielte Zeit */
+  clock: number;
+  overtime: boolean;
+  /** Zeit ist abgelaufen, Spiel endet, sobald der Ball den Boden berührt */
+  timeUp: boolean;
+  winner: Team | -1 | null;
+  /** Wer den Ball zuletzt berührt hat (Auto-ID), -1 = niemand */
+  lastTouch: number;
   lastShotSpeed: number;
   events: SimEvent[];
   tuning: Tuning;
 }
 
-export function createCar(x: number, dir: 1 | -1): Car {
+export const COUNTDOWN = 3;
+export const GOAL_PAUSE = 3;
+
+export function teamSize(mode: GameMode): number {
+  return mode === "2v2" ? 2 : 1;
+}
+
+/** Anstoßpositionen: im 2v2 steht einer hinten, einer vorne. */
+export function kickoffX(team: Team, slot: number, mode: GameMode): number {
+  const side = team === 0 ? -1 : 1;
+  // Abstände aus der Aufnahme: ca. 3,8 Autolängen vom Ball, im 2v2 der hintere ca. 7 Autolängen
+  if (mode === "freeplay") return -12;
+  if (mode === "2v2") return side * (slot === 0 ? 21 : 11.5);
+  return side * 11.5;
+}
+
+export function createCar(x: number, dir: 1 | -1, id = 0, team: Team = 0): Car {
   return {
+    id,
+    team,
+    stats: { goals: 0, shots: 0, saves: 0, touches: 0 },
     x,
     y: RIDE_HEIGHT,
     vx: 0,
@@ -140,26 +196,62 @@ export function createCar(x: number, dir: 1 | -1): Car {
 }
 
 export function createBall(tuning: Tuning, x = 0, y = 8): Ball {
-  return { x, y: Math.max(y, tuning.ballRadius), vx: 0, vy: 0, a: 0, w: 0 };
+  return { x, y: Math.max(y, tuning.ballRadius), vx: 0, vy: 0, a: 0, w: 0, onFloor: false };
 }
 
-export function createWorld(tuning: Tuning = { ...DEFAULT_TUNING }): World {
-  return {
+export function createWorld(
+  tuning: Tuning = { ...DEFAULT_TUNING },
+  config: MatchConfig = { mode: "freeplay", duration: 120 },
+): World {
+  const cars: Car[] = [];
+  if (config.mode === "freeplay") cars.push(createCar(-18, 1, 0, 0));
+  else {
+    const n = teamSize(config.mode);
+    for (const team of [0, 1] as Team[]) {
+      for (let slot = 0; slot < n; slot++) {
+        cars.push(createCar(kickoffX(team, slot, config.mode), team === 0 ? 1 : -1, cars.length, team));
+      }
+    }
+  }
+  const world: World = {
     tick: 0,
-    car: createCar(-18, 1),
+    config,
+    cars,
     ball: createBall(tuning),
-    goals: [0, 0],
-    goalPause: 0,
+    score: [0, 0],
+    phase: config.mode === "freeplay" ? "play" : "countdown",
+    phaseTime: config.mode === "freeplay" ? 0 : COUNTDOWN,
+    clock: config.duration,
+    overtime: false,
+    timeUp: false,
+    winner: null,
+    lastTouch: -1,
     lastShotSpeed: 0,
     events: [],
     tuning,
   };
+  if (config.mode !== "freeplay") resetKickoff(world);
+  return world;
+}
+
+/** Autos und Ball auf Anstoß stellen. */
+export function resetKickoff(world: World): void {
+  const slots: [number, number] = [0, 0];
+  for (const car of world.cars) {
+    const slot = slots[car.team]++;
+    const fresh = createCar(kickoffX(car.team, slot, world.config.mode), car.team === 0 ? 1 : -1, car.id, car.team);
+    fresh.stats = car.stats;
+    fresh.boost = world.tuning.kickoffBoost;
+    Object.assign(car, fresh);
+  }
+  world.ball = createBall(world.tuning, 0, 0); // Ball liegt beim Anstoß auf dem Boden
+  world.lastTouch = -1;
+  world.events.push({ type: "kickoff" });
 }
 
 export function resetWorld(world: World): void {
-  world.car = createCar(-18, 1);
-  world.ball = createBall(world.tuning);
-  world.goalPause = 0;
+  const fresh = createWorld(world.tuning, world.config);
+  Object.assign(world, fresh);
 }
 
 // ---------- kleine Helfer ----------
@@ -453,11 +545,23 @@ function stepCar(world: World, car: Car, input: Input): void {
     car.vy *= t.maxCarSpeed / sp;
   }
 
+  const x0 = car.x;
+  const y0 = car.y;
   car.x += car.vx * DT;
   car.y += car.vy * DT;
   car.a = wrapAngle(car.a + car.w * DT);
 
-  if (snapVt !== null) snapToSurface(car, snapVt);
+  if (snapVt !== null) {
+    snapToSurface(car, snapVt);
+    // Stehendes Auto darf durch das Anlegen nicht über eine Rundung kriechen
+    if (Math.abs(snapVt) < 0.4 && car.throttle === 0 && !car.boosting) {
+      const tx = Math.cos(car.a);
+      const ty = Math.sin(car.a);
+      const along = (car.x - x0) * tx + (car.y - y0) * ty;
+      car.x -= tx * along;
+      car.y -= ty * along;
+    }
+  }
   collideCarArena(world, car);
   if (!car.grounded && car.groundIgnore <= 0) tryLand(world, car);
 
@@ -649,7 +753,7 @@ function collideCarArena(world: World, car: Car): void {
 function stepBall(world: World, ball: Ball): void {
   const t = world.tuning;
   const R = t.ballRadius;
-  ball.vy -= t.gravity * DT;
+  ball.vy -= t.ballGravity * DT;
   const drag = 1 - t.ballDrag * DT;
   ball.vx *= drag;
   ball.vy *= drag;
@@ -661,12 +765,14 @@ function stepBall(world: World, ball: Ball): void {
   ball.x += ball.vx * DT;
   ball.y += ball.vy * DT;
   ball.a += ball.w * DT;
+  ball.onFloor = false;
 
   // zwei Durchgänge, damit Ecken (Latte) sauber aufgelöst werden
   for (let k = 0; k < 2; k++) {
     const d = arenaDistance(ball.x, ball.y);
     if (d >= R) break;
     const n = arenaNormal(ball.x, ball.y);
+    if (n.y > 0.9 && ball.y < R + 0.2) ball.onFloor = true;
     ball.x += n.x * (R - d);
     ball.y += n.y * (R - d);
     const vn = ball.vx * n.x + ball.vy * n.y;
@@ -749,6 +855,7 @@ function collideCarBall(world: World, car: Car, ball: Ball): void {
 
   const firstTouch = !car.touchingBall;
   car.touchingBall = true;
+  world.lastTouch = car.id;
 
   if (vrn < 0 && pen > -0.02) {
     const rn = cpl.x * ny - cpl.y * nx;
@@ -792,7 +899,14 @@ function collideCarBall(world: World, car: Car, ball: Ball): void {
     ball.vy += ey * k;
     const shot = Math.hypot(ball.vx, ball.vy);
     world.lastShotSpeed = shot;
-    world.events.push({ type: "hit", x: car.x + cpl.x, y: car.y + cpl.y, speed: shot });
+    car.stats.touches++;
+    // Schuss: Ball fliegt danach schnell Richtung gegnerisches Tor
+    const towardGoal = car.team === 0 ? ball.vx : -ball.vx;
+    if (towardGoal > 15) car.stats.shots++;
+    // Rettung: Ball war unterwegs ins eigene Tor und wird weggespielt
+    const ownGoalX = car.team === 0 ? -ARENA.halfWidth : ARENA.halfWidth;
+    if (Math.abs(ball.x - ownGoalX) < 14 && towardGoal > 0 && relSpeed > 15) car.stats.saves++;
+    world.events.push({ type: "hit", car: car.id, x: car.x + cpl.x, y: car.y + cpl.y, speed: shot });
   }
 
   // Trennen: der leichte Ball bewegt sich mehr
@@ -813,35 +927,107 @@ function collideCarBall(world: World, car: Car, ball: Ball): void {
 
 // ---------- Weltschritt ----------
 
-export function step(world: World, input: Input): void {
+/**
+ * Ein Simulationsschritt. inputs[i] gehört zu world.cars[i]; fehlende Eingaben zählen als keine.
+ */
+export function step(world: World, inputs: Input[]): void {
   world.events.length = 0;
   world.tick++;
+  const free = world.config.mode === "freeplay";
 
-  stepCar(world, world.car, input);
+  if (world.phase === "ended") return;
 
-  if (world.goalPause > 0) {
-    world.goalPause -= DT;
-    if (world.goalPause <= 0) world.ball = createBall(world.tuning, 0, 12);
+  if (world.phase === "countdown") {
+    world.phaseTime -= DT;
+    if (world.phaseTime <= 0) world.phase = "play";
+    return; // Autos stehen während des Countdowns
+  }
+
+  for (let i = 0; i < world.cars.length; i++) stepCar(world, world.cars[i], inputs[i] ?? NO_INPUT);
+
+  if (world.phase === "goal") {
+    world.phaseTime -= DT;
+    if (world.phaseTime <= 0) afterGoal(world);
     return;
   }
 
   stepBall(world, world.ball);
-  collideCarBall(world, world.car, world.ball);
+  for (const car of world.cars) collideCarBall(world, car, world.ball);
+
+  // Uhr
+  if (!free) {
+    if (world.overtime) world.clock += DT;
+    else if (!world.timeUp) {
+      world.clock -= DT;
+      if (world.clock <= 0) {
+        world.clock = 0;
+        world.timeUp = true;
+      }
+    }
+  }
 
   const b = world.ball;
   const R = world.tuning.ballRadius;
   if (Math.abs(b.x) > ARENA.halfWidth + R) {
     const side: -1 | 1 = b.x < 0 ? -1 : 1;
-    world.goals[side < 0 ? 0 : 1]++;
-    world.events.push({ type: "goal", side, x: b.x, y: b.y, speed: Math.hypot(b.vx, b.vy) });
-    world.goalPause = 2;
+    const team: Team = side > 0 ? 0 : 1; // Ball im rechten Tor = Tor für Orange
+    world.score[team]++;
+    const scorerCar = world.cars.find((c) => c.id === world.lastTouch);
+    if (scorerCar && scorerCar.team === team) scorerCar.stats.goals++;
+    world.events.push({
+      type: "goal",
+      side,
+      team,
+      scorer: scorerCar && scorerCar.team === team ? scorerCar.id : -1,
+      x: b.x,
+      y: b.y,
+      speed: Math.hypot(b.vx, b.vy),
+    });
+    world.phase = "goal";
+    world.phaseTime = free ? 2 : GOAL_PAUSE;
+    return;
   }
+
+  // Zeit abgelaufen: Ende, sobald der Ball den Boden berührt
+  if (world.timeUp && b.onFloor) finishOrOvertime(world);
 }
 
-/** Ball zurücksetzen (Free Play, Taste B): fällt mittig vor das Auto. */
-export function dropBallNearCar(world: World): void {
-  const car = world.car;
+function afterGoal(world: World): void {
+  if (world.config.mode === "freeplay") {
+    world.phase = "play";
+    world.ball = createBall(world.tuning, 0, 12);
+    return;
+  }
+  if (world.overtime || world.timeUp) {
+    finishOrOvertime(world);
+    return;
+  }
+  resetKickoff(world);
+  world.phase = "countdown";
+  world.phaseTime = COUNTDOWN;
+}
+
+function finishOrOvertime(world: World): void {
+  const [o, bl] = world.score;
+  if (o === bl) {
+    world.overtime = true;
+    world.timeUp = false;
+    world.clock = 0;
+    resetKickoff(world);
+    world.phase = "countdown";
+    world.phaseTime = COUNTDOWN;
+    world.events.push({ type: "overtime" });
+    return;
+  }
+  world.phase = "ended";
+  world.winner = o > bl ? 0 : 1;
+  world.events.push({ type: "end", winner: world.winner });
+}
+
+/** Ball zurücksetzen (Free Play, Taste B): fällt vor das Auto. */
+export function dropBallNearCar(world: World, carIndex = 0): void {
+  const car = world.cars[carIndex];
   const x = clamp(car.x + car.dir * 10, -ARENA.halfWidth + 4, ARENA.halfWidth - 4);
   world.ball = createBall(world.tuning, x, 14);
-  world.goalPause = 0;
+  if (world.phase === "goal") world.phase = "play";
 }

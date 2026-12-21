@@ -19,11 +19,13 @@
   },
   "homepage": "https://github.com/LeifPS/rl2d#readme",
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261217.1",
     "playwright-core": "^1.66.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.5",
     "vite-plugin-singlefile": "^2.3.4",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.176.1"
   },
   "private": true,
   "type": "module"

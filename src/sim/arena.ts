@@ -3,12 +3,12 @@
 // der Körper (also im Spielraum) exakt, auch an Ecken und an der Torlatte.
 
 export const ARENA = {
-  halfWidth: 32, // Feld von x = -32 bis +32
-  height: 26, // Boden y = 0, Decke y = 26
-  cornerRadius: 7, // alle vier Ecken der Arena
-  goalBottom: 8.5, // Tor sitzt mittig in der Seitenwand
-  goalTop: 17.5,
-  goalDepth: 6,
+  halfWidth: 29.5, // Feld von x = -29,5 bis +29,5 (≈ 20 Autolängen wie in der Aufnahme)
+  height: 31.5, // Boden y = 0, Decke y = 31,5 (≈ 10,5 Autolängen)
+  cornerRadius: 5, // alle vier Ecken der Arena
+  goalBottom: 9.5, // Tor sitzt mittig in der Seitenwand
+  goalTop: 21,
+  goalDepth: 8,
   goalCornerRadius: 3,
 } as const;
 
