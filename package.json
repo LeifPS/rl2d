@@ -1,13 +1,15 @@
 {
   "name": "rl2d",
   "version": "1.0.0",
-  "description": "rl2d: 2D-Autofußball (Codename)",
+  "description": "rl2d: 2D-Autofu\u00dfball (Codename)",
   "scripts": {
     "dev": "vite --host",
     "build": "vite build",
     "preview": "vite preview --host",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.server.json",
+    "dev:server": "npm run build && wrangler dev",
+    "deploy": "wrangler deploy"
   },
   "repository": {
     "type": "git",

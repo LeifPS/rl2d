@@ -137,6 +137,8 @@ export interface World {
   lastShotSpeed: number;
   events: SimEvent[];
   tuning: Tuning;
+  /** Ball ausgeblendet (z. B. im Tutorial): keine Ballphysik, keine Tore */
+  ballParked?: boolean;
 }
 
 export const COUNTDOWN = 3;
@@ -951,6 +953,7 @@ export function step(world: World, inputs: Input[]): void {
     return;
   }
 
+  if (world.ballParked) return;
   stepBall(world, world.ball);
   for (const car of world.cars) collideCarBall(world, car, world.ball);
 

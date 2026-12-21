@@ -110,6 +110,10 @@ export class TuningPanel {
     }
   }
 
+  hide(): void {
+    this.root.hidden = true;
+  }
+
   toggle(): void {
     this.root.hidden = !this.root.hidden;
     if (!this.root.hidden) this.sync();

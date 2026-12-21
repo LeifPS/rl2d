@@ -1,6 +1,8 @@
 import { ARENA, arenaOutline } from "../sim/arena";
 import { type Car, type SimEvent, type World } from "../sim/world";
-import { CAR_STYLES, CAR_STYLE_NAMES, drawCarStyle, type CarStyle } from "./cars";
+import { CAR_STYLES, drawCarStyle, type CarStyle } from "./cars";
+import { DEFAULT_LOADOUT, type Loadout } from "../shared/cosmetics";
+import { EXPLOSIONS, TEAM_COLORS, TRAILS, drawCarSkin } from "./skins";
 
 export interface Pose {
   x: number;
@@ -13,6 +15,8 @@ export interface HudInfo {
   showHelp: boolean;
   paused: boolean;
   modeLabel: string;
+  /** Kein HUD (Kulisse im Menü) */
+  hideHud?: boolean;
 }
 
 export interface RenderState {
@@ -20,6 +24,10 @@ export interface RenderState {
   ball: Pose;
   /** Index des eigenen Autos (Kamera, HUD) */
   local: number;
+  /** Ausgerüstete Kosmetik je Auto */
+  loadouts?: Loadout[];
+  /** Namen über den Autos ("" = keiner) */
+  labels?: string[];
 }
 
 interface Particle {
@@ -33,6 +41,7 @@ interface Particle {
   color: string;
   grow: number;
   gravity: number;
+  shape?: "circle" | "square" | "star" | "spark";
 }
 
 interface Ring {
@@ -180,6 +189,15 @@ export class Renderer {
     this.scale = s;
     this.ox = this.w / 2 - cx * s;
     this.oy = HUD_TOP + availH / 2 + cy * s;
+  }
+
+  setCarStyle(s: CarStyle): void {
+    this.carStyle = s;
+    try {
+      localStorage.setItem("rl2d.carStyle", s);
+    } catch {
+      // ignorieren
+    }
   }
 
   nextCarStyle(): void {
@@ -403,8 +421,31 @@ export class Renderer {
         if (strength > 0.6) this.shake = Math.max(this.shake, strength * 5);
       } else if (e.type === "goal") {
         const color = e.side > 0 ? ORANGE : BLUE; // Farbe des Teams, das getroffen hat
-        for (let i = 0; i < 90; i++) this.spark(e.x, e.y, i % 3 ? color : "#ffffff", 10 + this.rand() * 40, 0.6 + this.rand());
-        this.rings.push({ x: e.x, y: e.y, life: 0.7, max: 0.7, radius: 14, color });
+        const scorerIdx = world.cars.findIndex((c) => c.id === e.scorer);
+        const ex = EXPLOSIONS[scorerIdx >= 0 ? this.loadoutOf(scorerIdx).explosion : "explosion.standard"] ?? EXPLOSIONS["explosion.standard"];
+        const tc = TEAM_COLORS[e.team];
+        for (let i = 0; i < ex.count; i++) {
+          const ang = this.rand() * Math.PI * 2;
+          const sp = ex.speed * (0.3 + this.rand() * 0.7);
+          const life = ex.life * (0.5 + this.rand() * 0.5);
+          const r = ex.implode ? 14 : 0;
+          this.particles.push({
+            x: e.x + Math.cos(ang) * r,
+            y: e.y + Math.sin(ang) * r,
+            vx: ex.implode ? -Math.cos(ang) * sp * 0.5 : Math.cos(ang) * sp,
+            vy: ex.implode ? -Math.sin(ang) * sp * 0.5 : Math.sin(ang) * sp,
+            life,
+            max: life,
+            size: 0.25 + this.rand() * 0.3,
+            color: ex.colors(tc, i, this.time),
+            grow: -0.1,
+            gravity: ex.gravity,
+            shape: ex.shape,
+          });
+        }
+        for (let k = 0; k < Math.max(1, ex.rings); k++) {
+          this.rings.push({ x: e.x, y: e.y, life: 0.7 + k * 0.15, max: 0.7 + k * 0.15, radius: 8 + k * 5, color: k % 2 ? tc.light : color });
+        }
         this.shake = 12;
         this.popup = {
           text: "TOR!",
@@ -441,7 +482,9 @@ export class Renderer {
     this.particles.push({ x, y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, life, max: life, size: 0.18 + this.rand() * 0.2, color, grow: -0.2, gravity: 10 });
   }
 
-  private emitBoost(car: Pose, dir: number): void {
+  private emitBoost(car: Pose, dir: number, trailId: string): void {
+    const tr = TRAILS[trailId] ?? TRAILS["trail.feuer"];
+    const cols = tr.colors(this.time, Math.floor(this.time * 20));
     const c = Math.cos(car.a);
     const s = Math.sin(car.a);
     const lx = -1.55 * dir;
@@ -457,19 +500,27 @@ export class Renderer {
         y: py,
         vx: -fx * sp + (this.rand() - 0.5) * 3,
         vy: -fy * sp + (this.rand() - 0.5) * 3,
-        life: 0.28,
-        max: 0.28,
-        size: 0.45 + this.rand() * 0.25,
-        color: i === 0 ? "#fff6c2" : i === 1 ? "#ffb347" : "#ff5e1a",
-        grow: -1.2,
-        gravity: 0,
+        life: tr.life,
+        max: tr.life,
+        size: tr.size + this.rand() * 0.25,
+        color: cols[i % cols.length],
+        grow: -tr.size / tr.life,
+        gravity: tr.gravity,
+        shape: tr.shape,
       });
     }
   }
 
   // ---------- Bild zeichnen ----------
 
+  private loadouts: Loadout[] = [];
+
+  private loadoutOf(i: number): Loadout {
+    return this.loadouts[i] ?? DEFAULT_LOADOUT;
+  }
+
   draw(world: World, rs: RenderState, dt: number, info: HudInfo): void {
+    this.loadouts = rs.loadouts ?? [];
     this.time += dt;
     this.lastDt = dt;
     const ctx = this.ctx;
@@ -486,7 +537,7 @@ export class Renderer {
     this.worldTransform(ctx, shx, shy);
 
     world.cars.forEach((c, i) => {
-      if (c.boosting && rs.cars[i]) this.emitBoost(rs.cars[i], c.dir);
+      if (c.boosting && rs.cars[i]) this.emitBoost(rs.cars[i], c.dir, this.loadoutOf(i).trail);
     });
 
     // Partikel aktualisieren
@@ -501,7 +552,7 @@ export class Renderer {
     for (const r of this.rings) r.life -= dt;
     this.rings = this.rings.filter((r) => r.life > 0);
 
-    const ballVisible = world.phase !== "goal";
+    const ballVisible = world.phase !== "goal" && !world.ballParked;
 
     // Schatten
     if (ballVisible) this.drawShadow(rs.ball.x, rs.ball.y, world.tuning.ballRadius);
@@ -513,7 +564,22 @@ export class Renderer {
       ctx.globalAlpha = Math.max(0, p.life / p.max);
       ctx.fillStyle = p.color;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      if (p.shape === "square") ctx.rect(p.x - p.size * 0.7, p.y - p.size * 0.7, p.size * 1.4, p.size * 1.4);
+      else if (p.shape === "star") {
+        for (let k = 0; k < 10; k++) {
+          const r = k % 2 ? p.size * 0.45 : p.size * 1.2;
+          const a = (k * Math.PI) / 5 + p.life * 3;
+          if (k) ctx.lineTo(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r);
+          else ctx.moveTo(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r);
+        }
+        ctx.closePath();
+      } else if (p.shape === "spark") {
+        const len = Math.hypot(p.vx, p.vy) || 1;
+        ctx.moveTo(p.x - (p.vx / len) * p.size * 2.5, p.y - (p.vy / len) * p.size * 2.5);
+        ctx.lineTo(p.x + (-p.vy / len) * p.size * 0.4, p.y + (p.vx / len) * p.size * 0.4);
+        ctx.lineTo(p.x + (p.vx / len) * p.size * 0.6, p.y + (p.vy / len) * p.size * 0.6);
+        ctx.closePath();
+      } else ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.globalAlpha = 1;
@@ -522,9 +588,9 @@ export class Renderer {
     if (ballVisible) this.drawBall(rs.ball, world.tuning.ballRadius);
     // eigenes Auto zuletzt (liegt oben)
     world.cars.forEach((c, i) => {
-      if (i !== rs.local && rs.cars[i]) this.drawCar(c, rs.cars[i]);
+      if (i !== rs.local && rs.cars[i]) this.drawCar(c, rs.cars[i], this.loadoutOf(i));
     });
-    if (rs.cars[rs.local]) this.drawCar(world.cars[rs.local], rs.cars[rs.local]);
+    if (rs.cars[rs.local]) this.drawCar(world.cars[rs.local], rs.cars[rs.local], this.loadoutOf(rs.local));
 
     for (const r of this.rings) {
       const k = 1 - r.life / r.max;
@@ -538,7 +604,25 @@ export class Renderer {
     ctx.globalAlpha = 1;
 
     this.screenTransform(ctx);
-    this.drawHud(world, info, rs.local);
+    // Namen über den Autos
+    if (rs.labels) {
+      ctx.textAlign = "center";
+      ctx.textBaseline = "bottom";
+      ctx.font = "700 13px system-ui, sans-serif";
+      rs.cars.forEach((p, i) => {
+        const label = rs.labels![i];
+        if (!label) return;
+        const x = this.sx(p.x);
+        const y = this.sy(p.y + 1.6);
+        const w = ctx.measureText(label).width + 12;
+        ctx.fillStyle = "rgba(10,14,34,0.6)";
+        this.roundRect(x - w / 2, y - 20, w, 18, 6);
+        ctx.fill();
+        ctx.fillStyle = world.cars[i]?.team === 1 ? "#9fd0ff" : "#ffc27a";
+        ctx.fillText(label, x, y - 3);
+      });
+    }
+    if (!info.hideHud && world.cars[rs.local]) this.drawHud(world, info, rs.local);
   }
 
   private drawShadow(x: number, y: number, size: number): void {
@@ -619,7 +703,7 @@ export class Renderer {
     ctx.stroke();
   }
 
-  private drawCar(car: Car, p: Pose): void {
+  private drawCar(car: Car, p: Pose, loadout: Loadout): void {
     const ctx = this.ctx;
     let sx: number = car.dir;
     if (car.turnAnim > 0) {
@@ -634,17 +718,29 @@ export class Renderer {
     // Nach Landung auf dem Dach klappt das Auto kurz auf die Räder
     const sy = car.landFlip > 0 ? Math.max(0.08, Math.abs(1 - (2 * car.landFlip) / 0.12)) * (car.landFlip > 0.06 ? -1 : 1) : 1;
     ctx.scale(sx, sy);
-    // Team Blau: vorerst per Farbton gedreht (Kosmetik mit Teamfarben folgt)
-    if (car.team === 1) ctx.filter = "hue-rotate(190deg) saturate(1.2)";
-    drawCarStyle(ctx, this.carStyle, {
-      wheelSpin: car.wheelSpin,
-      boosting: car.boosting,
-      flipReset: car.flipReset,
-      mirror: Math.sign(sx),
-      dpr: this.dpr,
-      rand: this.rand,
-    });
-    ctx.filter = "none";
+    if (this.carStyle === "comic") {
+      // Comic-Stil mit Kosmetik (Karosserie, Lackierung, Reifen in Teamfarbe)
+      drawCarSkin(ctx, loadout, car.team, {
+        wheelSpin: car.wheelSpin,
+        boosting: car.boosting,
+        flipReset: car.flipReset,
+        mirror: Math.sign(sx),
+        time: this.time,
+        rand: this.rand,
+      });
+    } else {
+      // Andere Stile vorerst ohne Kosmetik, Team Blau per Farbton
+      if (car.team === 1) ctx.filter = "hue-rotate(190deg) saturate(1.2)";
+      drawCarStyle(ctx, this.carStyle, {
+        wheelSpin: car.wheelSpin,
+        boosting: car.boosting,
+        flipReset: car.flipReset,
+        mirror: Math.sign(sx),
+        dpr: this.dpr,
+        rand: this.rand,
+      });
+      ctx.filter = "none";
+    }
     ctx.restore();
   }
 
@@ -699,7 +795,7 @@ export class Renderer {
     }
     ctx.font = "700 12px system-ui, sans-serif";
     ctx.fillStyle = "rgba(255,255,255,0.75)";
-    ctx.fillText(info.modeLabel + "  (M Modus · L Bot-Stufe)", cx, y + bh + 14);
+    ctx.fillText(info.modeLabel, cx, y + bh + 14);
     ctx.fillStyle = "#fff";
     // Countdown, Verlängerung, Spielende
     let big = "";
@@ -709,7 +805,7 @@ export class Renderer {
     if (world.overtime && world.clock < 2) big = "VERLÄNGERUNG";
     if (world.phase === "ended") {
       big = world.winner === -1 ? "UNENTSCHIEDEN" : world.winner === car.team ? "SIEG!" : "NIEDERLAGE";
-      bigSub = "R für ein neues Spiel";
+      bigSub = "";
     }
     if (big) {
       ctx.font = "900 64px system-ui, sans-serif";
@@ -787,7 +883,7 @@ export class Renderer {
     ctx.textAlign = "center";
     ctx.fillStyle = "rgba(255,255,255,0.85)";
     ctx.font = "700 13px system-ui, sans-serif";
-    ctx.fillText(`Auto-Stil: ${CAR_STYLE_NAMES[this.carStyle]}  (V wechselt)`, cx, 92);
+
 
     ctx.textAlign = "right";
     ctx.fillStyle = "rgba(255,255,255,0.35)";
@@ -800,7 +896,7 @@ export class Renderer {
       ctx.fillStyle = "rgba(255,255,255,0.6)";
       ctx.font = "600 13px system-ui, sans-serif";
       ctx.fillText(
-        "WASD fahren / kippen  ·  Leertaste springen (2× = Flip in WASD-Richtung)  ·  Shift boosten  ·  B Ball holen  ·  M Modus  ·  L Bot-Stufe  ·  V Auto-Stil  ·  R Neustart  ·  Z Zoom  ·  P Tuning  ·  H Hilfe",
+        "WASD fahren / drehen  ·  Leertaste springen (2× = Flip)  ·  Shift Boost  ·  1–8 Schnellchat  ·  Q Pins  ·  Z Zoom  ·  Esc Menü  ·  H Hilfe aus",
         cx,
         this.h - 12,
       );
