@@ -1,0 +1,30 @@
+{
+  "name": "rl2d",
+  "version": "1.0.0",
+  "description": "rl2d: 2D-Autofußball (Codename)",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview --host",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/LeifPS/rl2d.git"
+  },
+  "author": "",
+  "bugs": {
+    "url": "https://github.com/LeifPS/rl2d/issues"
+  },
+  "homepage": "https://github.com/LeifPS/rl2d#readme",
+  "devDependencies": {
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vite-plugin-singlefile": "^2.3.4",
+    "vitest": "^5.1.2"
+  },
+  "private": true,
+  "type": "module"
+}
